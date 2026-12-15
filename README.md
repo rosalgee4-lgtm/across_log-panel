@@ -10,7 +10,7 @@
 在任意 Linux 服务器（Ubuntu / Debian / CentOS / Rocky Linux / AlmaLinux / Alpine，x86_64 架构）上以 root 权限执行：
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Grandova/across_log-panel/main/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_log-panel/main/install.sh)"
 ```
 
 > **自动化部署特性**：
@@ -33,7 +33,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Grandova/across_log-pane
 升级时重新执行安装命令，同时更新主程序和 `access-log` 管理菜单。账号修改提示处直接回车即可保留现有账号：
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Grandova/across_log-panel/main/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_log-panel/main/install.sh)"
 ```
 
 ---
@@ -136,7 +136,7 @@ flowchart TB
 如果您习惯使用 Docker 部署：
 
 ```bash
-git clone https://github.com/Grandova/across_log-panel.git
+git clone https://github.com/rosalgee4-lgtm/across_log-panel.git
 cd across_log-panel
 
 # 首次启动：复制示例并填写自己的 ADMIN_USER、ADMIN_PASSWORD

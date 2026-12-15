@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Access Log Analytics - Linux 一键安装与管理脚本
-# GitHub: https://github.com/Grandova/across_log-panel
+# GitHub: https://github.com/rosalgee4-lgtm/across_log-panel
 # ==============================================================================
 
 set -e
@@ -19,7 +19,7 @@ INSTALL_DIR="/opt/across_log-panel"
 BIN_TARGET="/usr/local/bin/access-log-analytics"
 SERVICE_FILE="/etc/systemd/system/access-log-analytics.service"
 CLI_TARGET="/usr/local/bin/access-log"
-REPO_URL="https://raw.githubusercontent.com/Grandova/across_log-panel/main"
+REPO_URL="https://raw.githubusercontent.com/rosalgee4-lgtm/across_log-panel/main"
 
 # Check root
 if [ "$(id -u)" != "0" ]; then
@@ -29,7 +29,7 @@ fi
 
 echo -e "${CYAN}===================================================================${NC}"
 echo -e "${CYAN}         Access Log Analytics - Linux 一键部署安装程序             ${NC}"
-echo -e "${CYAN}         GitHub: https://github.com/Grandova/across_log-panel     ${NC}"
+echo -e "${CYAN}    GitHub: https://github.com/rosalgee4-lgtm/across_log-panel    ${NC}"
 echo -e "${CYAN}===================================================================${NC}"
 
 # Detect Architecture
