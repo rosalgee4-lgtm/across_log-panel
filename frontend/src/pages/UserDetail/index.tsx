@@ -183,7 +183,7 @@ export const UserDetail: React.FC = () => {
       title: '目标出口 IP',
       dataIndex: 'dest_ip',
       key: 'dest_ip',
-      render: (ip: string) => <span style={{ fontFamily: 'monospace' }}>{ip}</span>,
+      render: (ip: string) => <span style={{ fontFamily: 'var(--mono)' }}>{ip}</span>,
     },
     {
       title: '目标端口',

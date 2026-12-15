@@ -133,3 +133,36 @@ func TestClearingAuditLogStaysOnRecordAndFileIsPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestIPLookup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/ip/lookup", handler.NewIPLookupHandler().Lookup)
+
+	body, _ := json.Marshal(map[string][]string{"ips": {"47.96.1.1", "113.92.157.29", "8.8.8.8", "192.168.1.1", "www.example.com", "47.96.1.1"}})
+	req := httptest.NewRequest(http.MethodPost, "/ip/lookup", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	var out struct {
+		Data map[string]handler.IPInfo `json:"data"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || res.Code != http.StatusOK {
+		t.Fatalf("lookup failed: %d %s", res.Code, res.Body)
+	}
+	for ip, want := range map[string]handler.IPInfo{
+		"47.96.1.1":       {Kind: "cn", Location: "浙江省 杭州市", Owner: "阿里云", Cloud: true},
+		"113.92.157.29":   {Kind: "cn", Location: "广东省 深圳市", Owner: "电信"},
+		"8.8.8.8":         {Kind: "overseas", Location: "美国 California", Owner: "Google", Cloud: true},
+		"192.168.1.1":     {Kind: "reserved", Location: "内网 / 保留地址"},
+		"www.example.com": {Kind: "unknown", Location: "未知"},
+	} {
+		if out.Data[ip] != want {
+			t.Errorf("%s -> %+v, want %+v", ip, out.Data[ip], want)
+		}
+	}
+	if len(out.Data) != 5 {
+		t.Errorf("expected 5 distinct entries, got %d", len(out.Data))
+	}
+}

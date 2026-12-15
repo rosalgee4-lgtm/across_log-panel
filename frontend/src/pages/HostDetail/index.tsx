@@ -154,7 +154,7 @@ export const HostDetail: React.FC = () => {
       title: '最近出口 IP:端口',
       key: 'dest',
       render: (_: any, r: HostUserItem) => (
-        <span style={{ fontFamily: 'monospace' }}>
+        <span style={{ fontFamily: 'var(--mono)' }}>
           {r.last_dest_ip}:{r.last_dest_port}
         </span>
       ),
@@ -222,7 +222,7 @@ export const HostDetail: React.FC = () => {
       title: '目标出口 IP',
       dataIndex: 'dest_ip',
       key: 'dest_ip',
-      render: (ip: string) => <span style={{ fontFamily: 'monospace' }}>{ip}</span>,
+      render: (ip: string) => <span style={{ fontFamily: 'var(--mono)' }}>{ip}</span>,
     },
     {
       title: '目标端口',
@@ -258,7 +258,7 @@ export const HostDetail: React.FC = () => {
             返回排行
           </Button>
           <div>
-            <Title level={4} style={{ margin: 0, fontFamily: 'monospace', color: 'var(--primary)' }}>
+            <Title level={4} style={{ margin: 0, fontFamily: 'var(--mono)', color: 'var(--primary)' }}>
               <GlobalOutlined style={{ marginRight: 8 }} />
               {host}
             </Title>

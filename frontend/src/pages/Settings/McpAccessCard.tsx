@@ -126,7 +126,7 @@ export const McpAccessCard: React.FC = () => {
           style={{ marginTop: 20 }}
           message="新的访问令牌（只显示这一次）"
           description={
-            <Paragraph copyable={{ text: newToken }} style={{ margin: 0, fontFamily: 'monospace', wordBreak: 'break-all' }}>
+            <Paragraph copyable={{ text: newToken }} style={{ margin: 0, fontFamily: 'var(--mono)', wordBreak: 'break-all' }}>
               {newToken}
             </Paragraph>
           }

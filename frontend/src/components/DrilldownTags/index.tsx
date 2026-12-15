@@ -2,6 +2,7 @@ import React from 'react';
 import { Tag, Tooltip, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { CopyOutlined } from '@ant-design/icons';
+import { isIpLiteral, useIpInfo } from '../../utils/ipInfo.ts';
 
 interface HostTagProps {
   host: string;
@@ -9,6 +10,10 @@ interface HostTagProps {
 
 export const HostTag: React.FC<HostTagProps> = ({ host }) => {
   const navigate = useNavigate();
+  // A host that is a bare IP says nothing by itself: show whose network it is.
+  const isIp = isIpLiteral(host);
+  const info = useIpInfo(isIp ? host : undefined);
+  const located = info && info.kind !== 'unknown';
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -16,17 +21,32 @@ export const HostTag: React.FC<HostTagProps> = ({ host }) => {
     message.success(`已复制域名: ${host}`);
   };
 
-  return (
+  const tag = (
     <Tag
-      color="green"
-      style={{ cursor: 'pointer', margin: '2px 0', fontFamily: 'monospace' }}
+      className={`entity-tag entity-host${isIp ? ' entity-host-ip' : ''}`}
       onClick={() => navigate(`/hosts/${encodeURIComponent(host)}`)}
     >
       <Tooltip title="点击查看 Host 画像">
         <span>{host}</span>
       </Tooltip>
-      <CopyOutlined onClick={handleCopy} style={{ marginLeft: 6, fontSize: 11, opacity: 0.7 }} />
+      <CopyOutlined className="entity-copy" onClick={handleCopy} />
     </Tag>
+  );
+  if (!located) return tag;
+
+  return (
+    <span className="entity-host-wrap">
+      {tag}
+      <span className="host-ip-note">
+        {info.owner &&
+          (info.cloud ? (
+            <Tag bordered={false} color="gold">{info.owner}</Tag>
+          ) : (
+            <span>{info.owner} · </span>
+          ))}
+        {info.location}
+      </span>
+    </span>
   );
 };
 
@@ -44,15 +64,11 @@ export const UserTag: React.FC<UserTagProps> = ({ uid }) => {
   };
 
   return (
-    <Tag
-      color="blue"
-      style={{ cursor: 'pointer', margin: '2px 0', fontWeight: 600, fontFamily: 'monospace' }}
-      onClick={() => navigate(`/users/${uid}`)}
-    >
+    <Tag color="blue" className="entity-tag entity-uid" onClick={() => navigate(`/users/${uid}`)}>
       <Tooltip title="点击查看用户画像">
         <span>UID: {uid}</span>
       </Tooltip>
-      <CopyOutlined onClick={handleCopy} style={{ marginLeft: 6, fontSize: 11, opacity: 0.7 }} />
+      <CopyOutlined className="entity-copy" onClick={handleCopy} />
     </Tag>
   );
 };
@@ -71,15 +87,11 @@ export const IPTag: React.FC<IPTagProps> = ({ ip }) => {
   };
 
   return (
-    <Tag
-      color="cyan"
-      style={{ cursor: 'pointer', margin: '2px 0', fontFamily: 'monospace' }}
-      onClick={() => navigate(`/ips/${encodeURIComponent(ip)}`)}
-    >
+    <Tag color="cyan" className="entity-tag entity-ip" onClick={() => navigate(`/ips/${encodeURIComponent(ip)}`)}>
       <Tooltip title="点击查看 IP 分析">
         <span>{ip}</span>
       </Tooltip>
-      <CopyOutlined onClick={handleCopy} style={{ marginLeft: 6, fontSize: 11, opacity: 0.7 }} />
+      <CopyOutlined className="entity-copy" onClick={handleCopy} />
     </Tag>
   );
 };

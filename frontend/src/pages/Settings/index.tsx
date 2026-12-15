@@ -159,15 +159,15 @@ export const Settings: React.FC = () => {
           <div className="connection-heading"><strong>连接概况</strong><Button type="text" icon={<ReloadOutlined />} onClick={loadSettings} loading={loading} aria-label="刷新连接状态" /></div>
           <Descriptions layout="vertical" column={1} size="small" colon={false}>
             <Descriptions.Item label="当前协议与地址">
-              <span style={{ fontFamily: 'monospace' }}>
+              <span style={{ fontFamily: 'var(--mono)' }}>
                 {currentConfig?.protocol?.toUpperCase()}://{currentConfig?.host}:{currentConfig?.port}
               </span>
             </Descriptions.Item>
             <Descriptions.Item label="目标数据库">
-              <span style={{ fontFamily: 'monospace' }}>{currentConfig?.database}</span>
+              <span style={{ fontFamily: 'var(--mono)' }}>{currentConfig?.database}</span>
             </Descriptions.Item>
             <Descriptions.Item label="用户名">
-              <span style={{ fontFamily: 'monospace' }}>{currentConfig?.username}</span>
+              <span style={{ fontFamily: 'var(--mono)' }}>{currentConfig?.username}</span>
             </Descriptions.Item>
             <Descriptions.Item label="服务器版本">
               {currentConfig?.version || '-'}

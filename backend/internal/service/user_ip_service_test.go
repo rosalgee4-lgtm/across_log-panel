@@ -66,7 +66,7 @@ func TestCrossProvinceDetection(t *testing.T) {
 	if u2 := byID[2]; u2.IPCount != 2 || u2.RegionCount != 1 || u2.IPs[1].Kind != geoip.KindReserved || u2.IPs[1].Region != "" {
 		t.Errorf("uid 2 private IP handled wrong: %+v", u2)
 	}
-	if u3 := byID[3]; u3.IPCount != 2 || u3.RegionCount != 1 || u3.IPs[1].Kind != geoip.KindOverseas || u3.IPs[1].Location != "United States California" {
+	if u3 := byID[3]; u3.IPCount != 2 || u3.RegionCount != 1 || u3.IPs[1].Kind != geoip.KindOverseas || u3.IPs[1].Location != "美国 California" {
 		t.Errorf("uid 3 overseas IP handled wrong: %+v", u3)
 	}
 	if u6 := byID[6]; u6.RegionCount != 1 || u6.Regions[0].Region != "广东" {

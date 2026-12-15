@@ -62,15 +62,31 @@ func (l Location) Label() string {
 		if l.Country == "中国" { // Hong Kong / Macau / Taiwan
 			return l.Province
 		}
+		country := CountryName(l.Country)
 		if l.Province == "" || l.Province == l.Country {
-			return l.Country
+			return country
 		}
-		return l.Country + " " + l.Province
+		return country + " " + l.Province
 	case KindReserved:
 		return "内网 / 保留地址"
 	}
 	return "未知"
 }
+
+// Owner names who runs the network the IP belongs to, in the form people recognise:
+// a cloud, CDN or platform brand (阿里云, 腾讯云, Cloudflare ...) when the database's
+// operator field identifies one, otherwise that field as it is (电信, 联通, a company
+// name). It is empty when the database has no operator for the IP.
+func (l Location) Owner() string {
+	if brand := ownerBrand(l.ISP); brand != "" {
+		return brand
+	}
+	return l.ISP
+}
+
+// IsCloud reports whether Owner is a recognised cloud, CDN or platform brand rather
+// than an access network.
+func (l Location) IsCloud() bool { return ownerBrand(l.ISP) != "" }
 
 // ShortProvince drops the administrative suffix: 广东省 -> 广东, 北京市 -> 北京.
 // Autonomous regions already come short from the database.

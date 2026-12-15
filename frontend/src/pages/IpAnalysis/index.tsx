@@ -215,7 +215,7 @@ export const IpAnalysis: React.FC = () => {
       title: '出口目标 IP',
       dataIndex: 'dest_ip',
       key: 'dest_ip',
-      render: (ip: string) => <span style={{ fontFamily: 'monospace' }}>{ip}</span>,
+      render: (ip: string) => <span style={{ fontFamily: 'var(--mono)' }}>{ip}</span>,
     },
     {
       title: '详情',

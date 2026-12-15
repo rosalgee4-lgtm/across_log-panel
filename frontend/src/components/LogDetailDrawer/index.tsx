@@ -53,7 +53,7 @@ export const LogDetailDrawer: React.FC<LogDetailDrawerProps> = ({ open, onClose,
 
         <Descriptions.Item label="原始时间 (UTC+0)">
           <Space>
-            <span style={{ color: 'var(--muted)', fontFamily: 'monospace' }}>{log.time_utc}</span>
+            <span style={{ color: 'var(--muted)', fontFamily: 'var(--mono)' }}>{log.time_utc}</span>
             <Button
               type="text"
               size="small"
@@ -85,7 +85,7 @@ export const LogDetailDrawer: React.FC<LogDetailDrawerProps> = ({ open, onClose,
 
         <Descriptions.Item label="目标出口 IP (Dest IP)">
           <Space>
-            <span style={{ fontFamily: 'monospace' }}>{log.dest_ip || '-'}</span>
+            <span style={{ fontFamily: 'var(--mono)' }}>{log.dest_ip || '-'}</span>
             {log.dest_ip && (
               <Button
                 type="text"

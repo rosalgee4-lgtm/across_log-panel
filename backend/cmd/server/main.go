@@ -112,6 +112,7 @@ func main() {
 	auditHandler := handler.NewAuditHandler()
 	mcpHandler := handler.NewMCPHandler()
 	userIPHandler := handler.NewUserIPHandler(userIPSvc)
+	ipLookupHandler := handler.NewIPLookupHandler()
 
 	// 5. Setup Gin Engine
 	gin.SetMode(gin.ReleaseMode)
@@ -180,6 +181,8 @@ func main() {
 
 			// User IP locations & cross-province detection (offline IP database)
 			protected.GET("/stats/user-ips", userIPHandler.GetUserIPs)
+			// Where an IP is and whose network it is (offline database only)
+			protected.POST("/ip/lookup", ipLookupHandler.Lookup)
 
 			// Reverse Domain Lookup & Search Intent Detect
 			protected.GET("/lookup/domain", lookupHandler.DomainLookup)

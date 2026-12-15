@@ -75,7 +75,7 @@ export const AuditLogs: React.FC = () => {
       dataIndex: 'time_local',
       key: 'time_local',
       width: 175,
-      render: (v: string) => <span style={{ fontFamily: 'monospace' }}>{v}</span>,
+      render: (v: string) => <span style={{ fontFamily: 'var(--mono)' }}>{v}</span>,
     },
     {
       title: '管理员账号',
@@ -89,7 +89,7 @@ export const AuditLogs: React.FC = () => {
       dataIndex: 'client_ip',
       key: 'client_ip',
       width: 140,
-      render: (ip: string) => <span style={{ fontFamily: 'monospace' }}>{ip}</span>,
+      render: (ip: string) => <span style={{ fontFamily: 'var(--mono)' }}>{ip}</span>,
     },
     {
       title: '操作类型',

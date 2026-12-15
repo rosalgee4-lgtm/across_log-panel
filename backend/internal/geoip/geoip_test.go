@@ -21,7 +21,7 @@ func TestLookupEmbeddedV4(t *testing.T) {
 		{"168.95.1.1", KindOverseas, "", "台湾省"},
 		{" 113.92.157.29 ", KindChina, "广东", "广东省 深圳市"},
 		{"::ffff:113.92.157.29", KindChina, "广东", "广东省 深圳市"},
-		{"8.8.8.8", KindOverseas, "", "United States California"},
+		{"8.8.8.8", KindOverseas, "", "美国 California"},
 		{"192.168.1.1", KindReserved, "", "内网 / 保留地址"},
 		{"not-an-ip", KindUnknown, "", "未知"},
 		{"", KindUnknown, "", "未知"},
@@ -77,6 +77,30 @@ func TestIsIPv6(t *testing.T) {
 	for ip, want := range map[string]bool{"2408:8207::1": true, "1.2.3.4": false, "::ffff:1.2.3.4": false, "x": false} {
 		if IsIPv6(ip) != want {
 			t.Errorf("IsIPv6(%q) != %v", ip, want)
+		}
+	}
+}
+
+func TestOwner(t *testing.T) {
+	r := Load(t.TempDir())
+	for ip, want := range map[string]struct {
+		owner string
+		cloud bool
+	}{
+		"47.96.1.1":     {"阿里云", true},
+		"47.250.1.1":    {"阿里云", true}, // "Alibaba (US) Technology Co., Ltd."
+		"119.29.29.29":  {"腾讯云", true},
+		"121.36.1.1":    {"华为云", true},
+		"8.8.8.8":       {"Google", true},
+		"52.95.110.1":   {"亚马逊 AWS", true},
+		"13.107.42.14":  {"微软 Azure", true},
+		"113.92.157.29": {"电信", false}, // an access network keeps the operator name
+		"192.168.1.1":   {"", false},
+		"not-an-ip":     {"", false},
+	} {
+		loc := r.Lookup(ip)
+		if loc.Owner() != want.owner || loc.IsCloud() != want.cloud {
+			t.Errorf("%s: owner %q cloud %v, want %q %v (isp %q)", ip, loc.Owner(), loc.IsCloud(), want.owner, want.cloud, loc.ISP)
 		}
 	}
 }
