@@ -139,14 +139,14 @@ export const LogExplorer: React.FC = () => {
       title: '用户 UID',
       dataIndex: 'user_id',
       key: 'user_id',
-      width: 130,
+      width: 150,
       render: (uid: number) => <UserTag uid={uid} />,
     },
     {
       title: '客户端 IP (User IP)',
       dataIndex: 'user_ip',
       key: 'user_ip',
-      width: 150,
+      width: 170,
       render: (ip: string) => <IPTag ip={ip} />,
     },
     {
@@ -310,7 +310,7 @@ export const LogExplorer: React.FC = () => {
           columns={columns}
           rowKey={(r, i) => `${r.time}-${r.user_id}-${i}`}
           loading={loading}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 'max-content' }}
           pagination={{
             current: page,
             pageSize,

@@ -117,6 +117,12 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .ant-tag { border-radius: 6px; }
 /* Clickable host / UID / IP tags: sized and coloured to be read at a glance in tables. */
 .entity-tag.ant-tag { margin: 2px 0; padding: 2px 9px; font-size: 13px; line-height: 20px; cursor: pointer; }
+/* Tags stay on one line, so in an ordinary (auto layout) table the column simply grows
+   to fit a long value such as an IPv6 address. Only in a fixed-layout table, where the
+   cell cannot grow, the value wraps inside its own cell instead of spilling under the
+   next column. */
+.entity-tag.ant-tag { white-space: nowrap; }
+.ant-table-layout-fixed .ant-table-cell .entity-tag.ant-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .entity-tag .entity-copy { margin-left: 7px; font-size: 12px; opacity: .5; transition: opacity .15s; }
 .entity-tag:hover .entity-copy { opacity: 1; }
 .entity-host.ant-tag { font-family: inherit; font-weight: 500; letter-spacing: .1px; color: #0c5f49; background: #eef8f3; border-color: #bfe3d3; }

@@ -179,11 +179,13 @@ func (r *AccessLogRepository) GetDashboardOverview(ctx context.Context, startUTC
 			count() AS total_requests,
 			uniqExact(user_id) AS active_users,
 			uniqExact(user_ip) AS unique_ips,
-			uniqExact(host) AS total_hosts,
+			uniqCombined64(host) AS total_hosts,
 			uniqExact(node_id) AS total_nodes
 		FROM default.access_log
 		WHERE time >= ? AND time <= ?
 	`
+	// total_hosts is an estimate (error well under 1%): the number of distinct hosts
+	// is unbounded, and an exact set over a long range can itself hit the memory limit.
 	var totalRequests, activeUsers, uniqueIPs, totalHosts, totalNodes uint64
 	if err := conn.QueryRow(ctx, query, startUTC, endUTC).Scan(
 		&totalRequests,
@@ -291,8 +293,14 @@ func (r *AccessLogRepository) GetHostRanking(ctx context.Context, startUTC, endU
 	if limit <= 0 {
 		limit = 20
 	}
-	args = append(args, limit)
 
+	// Two steps in one statement. The inner query picks the top hosts by request
+	// count alone, which needs only a counter per host. The outer query then counts
+	// distinct users and IPs for those hosts only.
+	//
+	// Doing it in one GROUP BY made ClickHouse keep two exact-distinct sets for every
+	// host seen in the range, including the long tail of hosts that never make the
+	// list; with a few hundred thousand hosts that alone exceeded a 2 GiB query limit.
 	query := fmt.Sprintf(`
 		SELECT
 			host,
@@ -301,11 +309,27 @@ func (r *AccessLogRepository) GetHostRanking(ctx context.Context, startUTC, endU
 			uniqExact(user_ip) AS ips,
 			max(time) AS last_seen
 		FROM default.access_log
-		%s
+		%[1]s
+			AND host IN (
+				SELECT host
+				FROM default.access_log
+				%[1]s
+				GROUP BY host
+				ORDER BY count() DESC, host ASC
+				LIMIT ?
+			)
 		GROUP BY host
-		ORDER BY requests DESC
+		ORDER BY requests DESC, host ASC
 		LIMIT ?
 	`, whereClause)
+
+	// The filter appears twice, so its arguments do too: outer filter, inner filter,
+	// inner limit, outer limit.
+	filterArgs := args
+	args = make([]interface{}, 0, 2*len(filterArgs)+2)
+	args = append(args, filterArgs...)
+	args = append(args, filterArgs...)
+	args = append(args, limit, limit)
 
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {

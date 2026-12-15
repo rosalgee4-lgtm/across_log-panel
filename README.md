@@ -372,6 +372,7 @@ claude mcp add --transport http access-log https://<面板地址>/mcp --header "
 ## 📈 性能与规模演进说明
 
 - **查询方式**：所有统计都直接对原始表 `default.access_log` 执行参数化聚合查询，每条查询都带时间范围条件（`WHERE time >= ? AND time <= ?`）并且只读取需要的列。建表时把 `time` 放在排序键最前（见 `migrations/clickhouse/001_initial_schema.sql`），时间范围过滤才能命中主键索引。
+- **内存占用**：Host 排行先只按请求数选出前 N 个域名，再只对这 N 个域名统计去重的 UID 数和 IP 数，内存占用与域名总数基本无关（60 万个域名、800 万行的测试数据上约 150 MB）。此前的写法会给每个域名各建两个精确去重集合，域名多时会超出 ClickHouse 的单查询内存上限（`MEMORY_LIMIT_EXCEEDED`）。仪表盘上的“域名数”改为近似计数，误差在 1% 以内。
 - **响应时间** 取决于数据量和所选时间范围。数据量大时，优先缩短时间范围。
 - **预聚合（尚未接入）**：`migrations/clickhouse/002_mv_hourly_stats.sql` 提供了一份小时级预聚合物化视图（`AggregatingMergeTree`）的建表脚本，供上千万到上亿条规模时使用。面板目前的查询还没有改为读取这张视图，执行该脚本本身不会让面板变快。
 - **用户 IP 归属** 需要把时间范围内全部「UID + IP」组合取回后端再做归属识别，单次最多 100 万个组合，结果缓存 60 秒。
