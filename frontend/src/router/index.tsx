@@ -5,6 +5,7 @@ import { Dashboard } from '../pages/Dashboard/index.tsx';
 import { HostRanking } from '../pages/HostRanking/index.tsx';
 import { HostDetail } from '../pages/HostDetail/index.tsx';
 import { UserDetail } from '../pages/UserDetail/index.tsx';
+import { UserIps } from '../pages/UserIps/index.tsx';
 import { DomainLookup } from '../pages/DomainLookup/index.tsx';
 import { LogExplorer } from '../pages/LogExplorer/index.tsx';
 import { IpAnalysis } from '../pages/IpAnalysis/index.tsx';
@@ -48,6 +49,7 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({ darkMode, onToggleTheme })
         <Route path="hosts/:host" element={<HostDetail />} />
         <Route path="users" element={<UserDetail />} />
         <Route path="users/:uid" element={<UserDetail />} />
+        <Route path="user-ips" element={<UserIps />} />
         <Route path="lookup/domain" element={<DomainLookup />} />
         <Route path="logs" element={<LogExplorer />} />
         <Route path="ips" element={<IpAnalysis />} />

@@ -15,6 +15,7 @@ import {
   TableOutlined,
   UserOutlined,
   GlobalOutlined,
+  EnvironmentOutlined,
   ClusterOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
@@ -123,6 +124,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ darkMode, onToggleTheme 
       key: '/users',
       icon: <UserOutlined />,
       label: 'UID 用户画像',
+    },
+    {
+      key: '/user-ips',
+      icon: <EnvironmentOutlined />,
+      label: '用户 IP 归属',
     },
     {
       key: '/ips',

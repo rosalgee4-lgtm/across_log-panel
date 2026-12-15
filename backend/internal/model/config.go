@@ -26,6 +26,25 @@ type ClickHouseConfigResponse struct {
 	LastError   string `json:"last_error,omitempty"`
 }
 
+// MCPConfig holds the AI access (MCP endpoint) switch and its access token.
+// Only the SHA-256 of the token is stored; the plaintext is shown once on creation.
+type MCPConfig struct {
+	Enabled        bool   `json:"enabled"`
+	TokenHash      string `json:"token_hash"`
+	TokenHint      string `json:"token_hint"`       // last 4 characters, for recognition in the UI
+	TokenCreatedAt string `json:"token_created_at"` // RFC3339
+}
+
+// MCPSettingsResponse is the masked MCP state for the settings page
+type MCPSettingsResponse struct {
+	Enabled        bool     `json:"enabled"`
+	HasToken       bool     `json:"has_token"`
+	TokenHint      string   `json:"token_hint"`
+	TokenCreatedAt string   `json:"token_created_at"`
+	EndpointPath   string   `json:"endpoint_path"`
+	Tools          []string `json:"tools"`
+}
+
 // AppConfig represents general system configuration
 type AppConfig struct {
 	Port         int              `json:"port"`
@@ -33,4 +52,5 @@ type AppConfig struct {
 	AdminUser    string           `json:"admin_user"`
 	AdminPassHash string          `json:"admin_pass_hash"`
 	ClickHouse   ClickHouseConfig `json:"clickhouse"`
+	MCP          MCPConfig        `json:"mcp"`
 }

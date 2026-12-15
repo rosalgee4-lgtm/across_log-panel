@@ -115,6 +115,7 @@ func LoadConfig(requireAdmin bool) (*model.AppConfig, error) {
 		if savedCfg.JWTSecret != "" {
 			cfg.JWTSecret = savedCfg.JWTSecret
 		}
+		cfg.MCP = savedCfg.MCP
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("读取配置文件失败: %w", err)
 	}

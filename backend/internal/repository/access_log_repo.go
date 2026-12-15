@@ -876,3 +876,37 @@ func (r *AccessLogRepository) StreamLogsForExport(ctx context.Context, req model
 	}
 	return nil
 }
+
+// StreamUserIPPairs calls fn for every (UID, client IP) combination in the range,
+// in no particular order, stopping after limit rows.
+func (r *AccessLogRepository) StreamUserIPPairs(ctx context.Context, startUTC, endUTC time.Time, limit int, fn func(model.UserIPPair) error) error {
+	conn, err := r.dbMgr.GetConn()
+	if err != nil {
+		return err
+	}
+	query := `
+		SELECT user_id, user_ip, count() AS requests, min(time) AS first_seen, max(time) AS last_seen
+		FROM default.access_log
+		WHERE time >= ? AND time <= ?
+		GROUP BY user_id, user_ip
+		LIMIT ?
+	`
+	rows, err := conn.Query(ctx, query, startUTC, endUTC, limit)
+	if err != nil {
+		return fmt.Errorf("user ip pairs query failed: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var pair model.UserIPPair
+		var reqs uint64
+		if err := rows.Scan(&pair.UserID, &pair.UserIP, &reqs, &pair.FirstSeen, &pair.LastSeen); err != nil {
+			return fmt.Errorf("scan user ip pair failed: %w", err)
+		}
+		pair.Requests = int64(reqs)
+		if err := fn(pair); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}

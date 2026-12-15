@@ -119,3 +119,56 @@ func TestReadConfigDoesNotWrite(t *testing.T) {
 		t.Fatal("reading settings changed file or used wrong port")
 	}
 }
+
+func TestMCPToken(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ADMIN_USER", "fixture-user")
+	t.Setenv("ADMIN_PASSWORD", rand.Text())
+	t.Setenv("JWT_SECRET", "")
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if GetMCPConfig().Enabled || VerifyMCPToken("") {
+		t.Fatal("AI access is on by default")
+	}
+	if err := SetMCPEnabled(true); err == nil {
+		t.Fatal("enabled without a token")
+	}
+	first, err := GenerateMCPToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if GetMCPConfig().Enabled {
+		t.Fatal("generating a token enabled access")
+	}
+	second, err := GenerateMCPToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if VerifyMCPToken(first) || !VerifyMCPToken(second) {
+		t.Fatal("regenerating did not replace the token")
+	}
+	if err := SetMCPEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := os.ReadFile(configPath)
+	if bytes.Contains(stored, []byte(second)) {
+		t.Fatal("plaintext access token stored")
+	}
+	// Survives a restart and an administrator password change.
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ConfigureAdmin("fixture-user", rand.Text()); err != nil {
+		t.Fatal(err)
+	}
+	if !GetMCPConfig().Enabled || !VerifyMCPToken(second) {
+		t.Fatal("access token lost on reload")
+	}
+	if err := RevokeMCPToken(); err != nil {
+		t.Fatal(err)
+	}
+	if GetMCPConfig().Enabled || VerifyMCPToken(second) {
+		t.Fatal("revoked token still valid")
+	}
+}

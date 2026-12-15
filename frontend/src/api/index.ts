@@ -11,11 +11,13 @@ import {
   IPUserItem,
   LogQueryFilter,
   LogQueryResponse,
+  McpSettings,
   NodeOverview,
   NodeStatItem,
   SearchDetectResult,
   TrendPoint,
   UserHostItem,
+  UserIpResponse,
   UserOverview,
   AuditLogEntry,
 } from './types.ts';
@@ -43,6 +45,10 @@ export const settingsApi = {
       '/settings/database/save',
       data
     ),
+  getMcp: () => client.get<McpSettings>('/settings/mcp'),
+  setMcpEnabled: (enabled: boolean) => client.post<McpSettings>('/settings/mcp', { enabled }),
+  generateMcpToken: () => client.post<{ token: string; settings: McpSettings }>('/settings/mcp/token'),
+  revokeMcpToken: () => client.delete<McpSettings>('/settings/mcp/token'),
 };
 
 // Dashboard API
@@ -101,6 +107,21 @@ export const userApi = {
     uid: number | string,
     params?: { start_time?: string; end_time?: string; preset?: string; page?: number; page_size?: number }
   ) => client.get<LogQueryResponse>(`/users/${uid}/logs`, { params }),
+};
+
+// User IP locations & cross-province detection API
+export const userIpApi = {
+  list: (params: {
+    start_time?: string;
+    end_time?: string;
+    preset?: string;
+    cross_only?: 1;
+    region?: string;
+    uid?: string;
+    sort_by?: string;
+    page?: number;
+    page_size?: number;
+  }) => client.get<UserIpResponse>('/stats/user-ips', { params }),
 };
 
 // Reverse Domain Lookup & Search Intent API

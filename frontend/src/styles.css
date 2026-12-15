@@ -169,6 +169,11 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .section-blue { background: #6c9bcf; }
 .section-green { background: #1b9c85; }
 .section-red { background: #ff0060; }
+.section-purple { background: #7d6cd0; }
+.user-ip-toolbar { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; }
+.user-ip-share { margin-left: 8px; font-size: 13px; color: var(--muted); }
+.user-ip-detail { padding: 4px 0 8px; }
+.user-ip-note { margin-top: 12px; font-size: 12px; line-height: 1.7; color: var(--muted); }
 .node-ranking-row { display: flex; align-items: center; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .node-ranking-row:last-child { border: 0; }
 .node-rank { color: var(--muted); font-size: 10px; }
@@ -181,6 +186,10 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) 285px; gap: 24px; align-items: start; }
 .settings-form-card { grid-column: 1; grid-row: 1; }
 .account-form-card { grid-column: 1; grid-row: 2; }
+.account-form-card.mcp-form-card { grid-row: 3; }
+.mcp-descriptions .ant-descriptions-item-label { width: 96px; font-size: 12px; color: var(--muted); }
+.mcp-snippets { margin: 20px 0 24px; }
+.mcp-snippet.ant-typography { margin: 6px 0 14px; padding: 10px 12px; border-radius: 7px; background: var(--soft); font-family: monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.settings-form-card, .account-form-card) .ant-card-body { padding: 30px; }
 .connection-card { grid-column: 2; grid-row: 1; }
 .connection-profile { text-align: center; padding-top: 8px; }
@@ -267,7 +276,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
   .dashboard-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .analytics-profile { grid-row: span 3; }
   .dashboard-rail > .ant-card:last-child { grid-column: 1 / -1; }
-  .connection-card { grid-column: 1; grid-row: 3; }
+  .connection-card { grid-column: 1; grid-row: 4; }
   .connection-card .ant-descriptions-view > table { table-layout: fixed; }
   .settings-form-card { grid-row: 1; }
   .metric-ring { width: 72px; height: 72px; }

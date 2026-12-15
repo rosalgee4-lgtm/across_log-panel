@@ -12,6 +12,7 @@ import (
 	"access-log-analytics/internal/config"
 	"access-log-analytics/internal/database"
 	"access-log-analytics/internal/handler"
+	"access-log-analytics/internal/mcpserver"
 	"access-log-analytics/internal/middleware"
 	"access-log-analytics/internal/service"
 	"access-log-analytics/internal/web"
@@ -88,6 +89,7 @@ func main() {
 	authSvc := service.NewAuthService()
 	logSvc := service.NewLogService()
 	statsSvc := service.NewStatsService()
+	userIPSvc := service.NewUserIPService()
 
 	// 4. Initialize Handlers
 	authHandler := handler.NewAuthHandler(authSvc)
@@ -100,6 +102,8 @@ func main() {
 	ipHandler := handler.NewIPHandler(statsSvc, logSvc)
 	nodeHandler := handler.NewNodeHandler(statsSvc, logSvc)
 	auditHandler := handler.NewAuditHandler()
+	mcpHandler := handler.NewMCPHandler()
+	userIPHandler := handler.NewUserIPHandler(userIPSvc)
 
 	// 5. Setup Gin Engine
 	gin.SetMode(gin.ReleaseMode)
@@ -140,6 +144,12 @@ func main() {
 			protected.POST("/settings/database/test", settingsHandler.TestDatabaseConnection)
 			protected.POST("/settings/database/save", settingsHandler.SaveDatabaseSettings)
 
+			// AI access (MCP endpoint) switch and access token
+			protected.GET("/settings/mcp", mcpHandler.GetSettings)
+			protected.POST("/settings/mcp", mcpHandler.UpdateSettings)
+			protected.POST("/settings/mcp/token", mcpHandler.GenerateToken)
+			protected.DELETE("/settings/mcp/token", mcpHandler.RevokeToken)
+
 			// Dashboard
 			protected.GET("/dashboard/overview", dashboardHandler.GetOverview)
 			protected.GET("/dashboard/trend", dashboardHandler.GetTrend)
@@ -156,6 +166,9 @@ func main() {
 			protected.GET("/users/:uid/overview", userHandler.GetUserOverview)
 			protected.GET("/users/:uid/hosts", userHandler.GetUserHosts)
 			protected.GET("/users/:uid/logs", userHandler.GetUserLogs)
+
+			// User IP locations & cross-province detection (offline IP database)
+			protected.GET("/stats/user-ips", userIPHandler.GetUserIPs)
 
 			// Reverse Domain Lookup & Search Intent Detect
 			protected.GET("/lookup/domain", lookupHandler.DomainLookup)
@@ -181,6 +194,9 @@ func main() {
 			protected.DELETE("/audit/logs", auditHandler.ClearAuditLogs)
 		}
 	}
+
+	// MCP endpoint for AI clients: read-only tools behind a dedicated access token
+	r.Any(mcpserver.EndpointPath, middleware.MCPAuthMiddleware(), gin.WrapH(mcpserver.NewHandler(statsSvc, logSvc)))
 
 	// 6. Static files: Prioritize external directory if present, else fallback to embedded FS
 	externalDist := findDistDir()

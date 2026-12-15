@@ -22,6 +22,53 @@ export interface ClickHouseConfigResponse {
   last_error?: string;
 }
 
+// AI access (MCP endpoint) state; the token itself is never returned here
+export interface McpSettings {
+  enabled: boolean;
+  has_token: boolean;
+  token_hint: string;
+  token_created_at: string;
+  endpoint_path: string;
+  tools: string[];
+}
+
+// User IP locations (offline IP database) and cross-province detection
+export interface UserIpItem {
+  ip: string;
+  kind: 'cn' | 'overseas' | 'reserved' | 'unknown';
+  region: string;
+  location: string;
+  isp: string;
+  requests: number;
+  first_seen: string;
+  last_seen: string;
+}
+
+export interface UserIpSummary {
+  user_id: number;
+  requests: number;
+  ip_count: number;
+  region_count: number;
+  cross_province: boolean;
+  regions: { region: string; requests: number; ips: number }[];
+  ips: UserIpItem[];
+  last_seen: string;
+}
+
+export interface UserIpResponse {
+  total: number;
+  total_users: number;
+  cross_users: number;
+  unlocated_ipv6: number;
+  truncated: boolean;
+  regions: string[];
+  ip_database: { v4: boolean; v6: boolean; v4_source: string; v6_source: string };
+  page: number;
+  page_size: number;
+  data: UserIpSummary[];
+  cost_ms: number;
+}
+
 export interface AccessLog {
   time: string;
   network: string;
