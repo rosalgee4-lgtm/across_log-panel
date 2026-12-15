@@ -20,7 +20,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_lo
 
 > **自动化部署特性**：
 > - 纯净直连下载，无任何第三方镜像依赖，专为海外服务器环境优化；
-> - 自动释放端口与平滑替换，安装单一 Linux 二进制程序（约 45 MB，内含前端界面和 IPv4 归属地库）到 `/usr/local/bin/access-log-analytics`；
+> - 自动释放端口与平滑替换，安装单一 Linux 二进制程序（约 56 MB，内含前端界面、IPv4 归属地库和所属网络数据）到 `/usr/local/bin/access-log-analytics`；
 > - 自动注册并启动 `systemd` 后台守护服务 `access-log-analytics`（开机自启、崩溃自动重启）；
 > - 安装便捷终端管理命令 `access-log`。
 
@@ -82,7 +82,7 @@ access-log uninstall  # 卸载面板服务
   - **UID 深度画像**：查看用户总访问量、访问过的所有 Host 排行、使用过的 IP 列表及按时间倒序的全量明细流水。
   - **域名反查 UID**：输入域名反查是哪些 UID 访问过，支持**域名及子域名自动级联匹配**（如 `youtube.com` 级联 `*.youtube.com`）、精确匹配与模糊包含匹配。
   - **用户 IP 归属与跨省标记**：列出每个 UID 用过的全部客户端 IP，用内置的离线 IP 归属地库识别省份、城市与运营商；IP 落在两个及以上境内省份的用户，在 UID 前标出「跨省」，可只看跨省用户、按省份筛选。详见下文「用户 IP 归属」。
-  - **纯 IP 目标的归属标注**：访问目标是 IP 而不是域名时，在它旁边标出归属地和所属网络；能识别出的云厂商、CDN 和平台（阿里云、腾讯云、华为云、Google、AWS 等）以醒目标签显示。数据同样来自内置的离线 IP 库，覆盖范围取决于该库，库里没有运营方信息的 IP 只显示归属地。
+  - **纯 IP 目标的归属标注**：访问目标是 IP 而不是域名时，在它旁边标出归属地和所属网络；能识别出的云厂商、CDN 和平台（阿里云、腾讯云、华为云、Google、AWS 等）以醒目标签显示。所属网络按 IP 所在的自治系统（ASN）识别，对云厂商和 CDN 很可靠；不是知名网络时显示登记的机构名，鼠标悬停可看到 AS 号。两份数据都内置在程序里，离线查询。
   - **IP / 节点分析**：排查某一出口/入口 IP 或节点的流量异动与关联 UID。
   - **全局智能识别搜索**：顶栏输入框自动识别数字为 UID、IPv4/IPv6 为 IP、域名为 Host，一键直达对应视图。
   - **访问日志 Data Explorer**：多条件自由组合筛选（AND），分页（50/100/200/500），单条日志抽屉展示 UTC 与 UTC+8 对比，一键复制字段。
@@ -223,6 +223,7 @@ APP_TIMEZONE=Asia/Shanghai
 | `audit.jsonl` | 查询审计日志，面板里展示最近 2000 条。清空操作本身会留下一条记录 |
 | `ip2region_v6.xdb` | 可选，IPv6 归属地库 |
 | `ip2region_v4.xdb` | 可选，用来替换内置的 IPv4 归属地库 |
+| `ip2asn-combined.tsv.gz` | 可选，用来替换内置的所属网络（ASN）数据 |
 
 `data` 目录及其中的配置和审计日志只有运行面板的用户可读。
 
@@ -251,6 +252,15 @@ access-log restart
 ```
 
 - **更新库**：把新版 `ip2region_v4.xdb` / `ip2region_v6.xdb` 放进 `data` 目录即可，目录里的文件优先于内置的那份。
+
+### 所属网络（ASN）数据
+
+“这个 IP 是谁的”用的是另一份数据：[iptoasn.com](https://iptoasn.com/) 的 IP 到自治系统对照表（公有领域），同时覆盖 IPv4 和 IPv6，已内置在二进制中。
+
+- 阿里云、腾讯云、华为云、AWS、Google、Cloudflare 等各自使用固定的 AS 号，按 AS 号识别比按名称可靠；电信、联通、移动等接入网络同样会标出，但不算作云厂商。
+- 归属地和所属网络来自两份独立的数据，可能出现“所属网络已知、归属地未知”的情况（例如未加载 IPv6 归属地库时的 IPv6 地址）。
+- Cloudflare、Google 这类使用任播的网络，同一个 IP 在全球多地同时应答，显示的归属地只是登记位置，参考意义不大。
+- **更新**：从 iptoasn.com 下载新的 `ip2asn-combined.tsv.gz` 放进 `data` 目录后重启，目录里的文件优先于内置的那份。
 
 单个时间范围最多统计 100 万个「UID + IP」组合，超出时页面会提示缩短时间范围；同一时间范围的结果缓存 60 秒，翻页、排序、筛选不会重复扫描 ClickHouse。
 
@@ -342,4 +352,4 @@ claude mcp add --transport http access-log https://<面板地址>/mcp --header "
 
 MIT License.
 
-内置的 IP 归属地库来自 [ip2region](https://github.com/lionsoul2014/ip2region)，按 Apache-2.0 / MIT 双许可分发。
+内置的 IP 归属地库来自 [ip2region](https://github.com/lionsoul2014/ip2region)，按 Apache-2.0 / MIT 双许可分发；所属网络（ASN）数据来自 [iptoasn.com](https://iptoasn.com/)，属于公有领域。

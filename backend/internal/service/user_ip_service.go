@@ -178,7 +178,7 @@ func BuildUserIPSnapshot(pairs []model.UserIPPair, geo *geoip.Resolver) *userIPS
 		}
 		region := loc.Region()
 		u.IPs = append(u.IPs, model.UserIPItem{
-			IP: p.UserIP, Kind: loc.Kind, Region: region, Location: loc.Label(), ISP: loc.ISP,
+			IP: p.UserIP, Kind: loc.Kind, Region: region, Location: loc.Label(), ISP: loc.Owner(),
 			Requests:  p.Requests,
 			FirstSeen: utils.FormatToShanghai(p.FirstSeen),
 			LastSeen:  utils.FormatToShanghai(p.LastSeen),

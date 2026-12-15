@@ -14,6 +14,8 @@ export const HostTag: React.FC<HostTagProps> = ({ host }) => {
   const isIp = isIpLiteral(host);
   const info = useIpInfo(isIp ? host : undefined);
   const located = info && info.kind !== 'unknown';
+  // The owner can be known (from the AS table) even when the location is not.
+  const noted = info && (located || !!info.owner);
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -32,20 +34,23 @@ export const HostTag: React.FC<HostTagProps> = ({ host }) => {
       <CopyOutlined className="entity-copy" onClick={handleCopy} />
     </Tag>
   );
-  if (!located) return tag;
+  if (!noted) return tag;
 
+  const note = (
+    <span className="host-ip-note">
+      {info.owner &&
+        (info.cloud ? (
+          <Tag bordered={false} color="gold">{info.owner}</Tag>
+        ) : (
+          <span>{info.owner}{located ? ' · ' : ''}</span>
+        ))}
+      {located && info.location}
+    </span>
+  );
   return (
     <span className="entity-host-wrap">
       {tag}
-      <span className="host-ip-note">
-        {info.owner &&
-          (info.cloud ? (
-            <Tag bordered={false} color="gold">{info.owner}</Tag>
-          ) : (
-            <span>{info.owner} · </span>
-          ))}
-        {info.location}
-      </span>
+      {info.asn ? <Tooltip title={`AS${info.asn} ${info.as_name}`}>{note}</Tooltip> : note}
     </span>
   );
 };

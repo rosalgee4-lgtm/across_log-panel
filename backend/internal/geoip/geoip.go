@@ -6,6 +6,10 @@
 //
 //	data/ip2region_v4.xdb   optional, overrides the embedded copy
 //	data/ip2region_v6.xdb   optional, enables IPv6 lookups
+//
+// Who operates the network an IP belongs to comes from a second, also embedded,
+// table that maps IP ranges to autonomous systems (see asn.go); a copy in the data
+// directory (data/ip2asn-combined.tsv.gz) overrides it the same way.
 package geoip
 
 import (
@@ -38,6 +42,9 @@ type Location struct {
 	Province string `json:"province"`
 	City     string `json:"city"`
 	ISP      string `json:"isp"`
+	// The autonomous system announcing the IP, 0 / "" when unknown.
+	ASN    uint32 `json:"asn"`
+	ASName string `json:"as_name"`
 }
 
 // Region is the unit used to decide whether a user spans provinces: the mainland
@@ -73,20 +80,38 @@ func (l Location) Label() string {
 	return "未知"
 }
 
-// Owner names who runs the network the IP belongs to, in the form people recognise:
-// a cloud, CDN or platform brand (阿里云, 腾讯云, Cloudflare ...) when the database's
-// operator field identifies one, otherwise that field as it is (电信, 联通, a company
-// name). It is empty when the database has no operator for the IP.
-func (l Location) Owner() string {
-	if brand := ownerBrand(l.ISP); brand != "" {
-		return brand
+// brand finds the well-known network the IP belongs to: by AS number first, then by
+// the AS description, then by the location database's operator field.
+func (l Location) brand() (brand, bool) {
+	if b, ok := brandByASN[l.ASN]; ok {
+		return b, true
 	}
-	return l.ISP
+	if b, ok := findBrand(l.ASName); ok {
+		return b, true
+	}
+	return findBrand(l.ISP)
 }
 
-// IsCloud reports whether Owner is a recognised cloud, CDN or platform brand rather
-// than an access network.
-func (l Location) IsCloud() bool { return ownerBrand(l.ISP) != "" }
+// Owner names who runs the network the IP belongs to, in the form people recognise:
+// a brand (阿里云, 腾讯云, Cloudflare, 电信 ...) when it is a known network, otherwise
+// the location database's operator field, otherwise the organisation registered for
+// the AS. It is empty only when neither source knows the IP.
+func (l Location) Owner() string {
+	if b, ok := l.brand(); ok {
+		return b.name
+	}
+	if l.ISP != "" {
+		return l.ISP
+	}
+	return orgName(l.ASName)
+}
+
+// IsCloud reports whether the IP belongs to a recognised cloud, CDN or platform
+// rather than an access network.
+func (l Location) IsCloud() bool {
+	b, ok := l.brand()
+	return ok && b.cloud
+}
 
 // ShortProvince drops the administrative suffix: 广东省 -> 广东, 北京市 -> 北京.
 // Autonomous regions already come short from the database.
@@ -101,10 +126,12 @@ func ShortProvince(p string) string {
 
 // Status reports which databases are loaded.
 type Status struct {
-	V4       bool   `json:"v4"`
-	V6       bool   `json:"v6"`
-	V4Source string `json:"v4_source"`
-	V6Source string `json:"v6_source"`
+	V4        bool   `json:"v4"`
+	V6        bool   `json:"v6"`
+	V4Source  string `json:"v4_source"`
+	V6Source  string `json:"v6_source"`
+	ASN       bool   `json:"asn"`
+	ASNSource string `json:"asn_source"`
 }
 
 // Resolver looks up locations and is safe for concurrent use. The searchers work on
@@ -113,6 +140,7 @@ type Status struct {
 type Resolver struct {
 	mu     sync.Mutex
 	v4, v6 *xdb.Searcher
+	asn    *asnTable
 	status Status
 }
 
@@ -143,6 +171,12 @@ func Load(dataDir string) *Resolver {
 	v6Path := filepath.Join(dataDir, "ip2region_v6.xdb")
 	if s := openFile(xdb.IPv6, v6Path); s != nil {
 		r.v6, r.status.V6, r.status.V6Source = s, true, v6Path
+	}
+
+	if t, source, err := openASNTable(dataDir); err == nil {
+		r.asn, r.status.ASN, r.status.ASNSource = t, true, source
+	} else {
+		log.Printf("[警告] IP 所属网络（ASN）数据加载失败: %v", err)
 	}
 	return r
 }
@@ -187,20 +221,24 @@ func (r *Resolver) Lookup(ip string) Location {
 	}
 	addr = addr.Unmap().WithZone("")
 
+	loc := unknown
 	searcher := r.v4
 	if addr.Is6() {
 		searcher = r.v6
 	}
-	if searcher == nil {
-		return unknown
+	if searcher != nil {
+		r.mu.Lock()
+		region, err := searcher.Search(addr.String())
+		r.mu.Unlock()
+		if err == nil && region != "" {
+			loc = parseRegion(region)
+		}
 	}
-	r.mu.Lock()
-	region, err := searcher.Search(addr.String())
-	r.mu.Unlock()
-	if err != nil || region == "" {
-		return unknown
+	// Private and reserved ranges are not announced by anyone.
+	if loc.Kind != KindReserved {
+		loc.ASN, loc.ASName = r.asn.lookup(addr)
 	}
-	return parseRegion(region)
+	return loc
 }
 
 // outsideMainland lists the database's province names that are handled like

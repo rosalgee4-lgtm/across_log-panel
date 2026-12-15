@@ -6,6 +6,8 @@ export interface IpInfo {
   location: string;
   owner: string;
   cloud: boolean;
+  asn: number;
+  as_name: string;
 }
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;

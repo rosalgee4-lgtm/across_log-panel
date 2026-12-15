@@ -152,14 +152,19 @@ func TestIPLookup(t *testing.T) {
 		t.Fatalf("lookup failed: %d %s", res.Code, res.Body)
 	}
 	for ip, want := range map[string]handler.IPInfo{
-		"47.96.1.1":       {Kind: "cn", Location: "浙江省 杭州市", Owner: "阿里云", Cloud: true},
-		"113.92.157.29":   {Kind: "cn", Location: "广东省 深圳市", Owner: "电信"},
-		"8.8.8.8":         {Kind: "overseas", Location: "美国 California", Owner: "Google", Cloud: true},
+		"47.96.1.1":       {Kind: "cn", Location: "浙江省 杭州市", Owner: "阿里云", Cloud: true, ASN: 37963},
+		"113.92.157.29":   {Kind: "cn", Location: "广东省 深圳市", Owner: "电信", ASN: 4134},
+		"8.8.8.8":         {Kind: "overseas", Location: "美国 California", Owner: "Google", Cloud: true, ASN: 15169},
 		"192.168.1.1":     {Kind: "reserved", Location: "内网 / 保留地址"},
 		"www.example.com": {Kind: "unknown", Location: "未知"},
 	} {
-		if out.Data[ip] != want {
-			t.Errorf("%s -> %+v, want %+v", ip, out.Data[ip], want)
+		got := out.Data[ip]
+		if got.ASN != 0 && got.ASName == "" {
+			t.Errorf("%s: AS number without a description", ip)
+		}
+		got.ASName = ""
+		if got != want {
+			t.Errorf("%s -> %+v, want %+v", ip, got, want)
 		}
 	}
 	if len(out.Data) != 5 {

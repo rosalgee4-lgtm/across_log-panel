@@ -15,8 +15,10 @@ const maxIPLookupBatch = 500
 type IPInfo struct {
 	Kind     string `json:"kind"`     // "cn", "overseas", "reserved", "unknown"
 	Location string `json:"location"` // e.g. "浙江省 杭州市", "美国 California"
-	Owner    string `json:"owner"`    // e.g. "阿里云", "Google", "电信"; "" when the database has none
+	Owner    string `json:"owner"`    // e.g. "阿里云", "Google", "电信"; "" when no source knows the IP
 	Cloud    bool   `json:"cloud"`    // owner is a recognised cloud / CDN / platform
+	ASN      uint32 `json:"asn"`      // autonomous system announcing the IP, 0 when unknown
+	ASName   string `json:"as_name"`  // its registry description
 }
 
 type IPLookupHandler struct {
@@ -27,7 +29,7 @@ func NewIPLookupHandler() *IPLookupHandler {
 	return &IPLookupHandler{geo: geoip.Default()}
 }
 
-// Lookup handles POST /api/v1/ip/lookup. It only consults the offline IP database,
+// Lookup handles POST /api/v1/ip/lookup. It only consults the offline IP databases,
 // so it reads nothing from ClickHouse and sends nothing anywhere.
 func (h *IPLookupHandler) Lookup(c *gin.Context) {
 	var req struct {
@@ -48,7 +50,7 @@ func (h *IPLookupHandler) Lookup(c *gin.Context) {
 			continue
 		}
 		loc := h.geo.Lookup(ip)
-		out[raw] = IPInfo{Kind: loc.Kind, Location: loc.Label(), Owner: loc.Owner(), Cloud: loc.IsCloud()}
+		out[raw] = IPInfo{Kind: loc.Kind, Location: loc.Label(), Owner: loc.Owner(), Cloud: loc.IsCloud(), ASN: loc.ASN, ASName: loc.ASName}
 	}
 	c.JSON(http.StatusOK, gin.H{"data": out})
 }
