@@ -32,6 +32,22 @@ export interface McpSettings {
   tools: string[];
 }
 
+// Hourly pre-aggregation (rollup) kept in ClickHouse by the panel
+export interface RollupStatus {
+  enabled: boolean;
+  backfill_days: number;
+  tables_ready: boolean;
+  timezone_aligned: boolean;
+  working: boolean;
+  done_hours: number;
+  pending_hours: number;
+  covered_from: string;
+  covered_to: string;
+  last_error: string;
+  last_run_at: string;
+  tables: { name: string; rows: number; bytes: number }[];
+}
+
 // User IP locations (offline IP database) and cross-province detection
 export interface UserIpItem {
   ip: string;

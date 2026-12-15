@@ -29,6 +29,7 @@ import { useNavigate } from 'react-router-dom';
 import { authApi, settingsApi } from '../../api/index.ts';
 import { ClickHouseConfig, ClickHouseConfigResponse } from '../../api/types.ts';
 import { McpAccessCard } from './McpAccessCard.tsx';
+import { RollupCard } from './RollupCard.tsx';
 
 const { Title } = Typography;
 
@@ -146,7 +147,7 @@ export const Settings: React.FC = () => {
     <div className="settings-page">
       <div className="settings-heading">
         <Title level={2}>系统设置</Title>
-        <p>管理数据库连接、管理员登录账号与 AI 接入。</p>
+        <p>管理数据库连接、管理员登录账号、AI 接入与预聚合加速。</p>
       </div>
       <div className="settings-grid">
         <Card className="connection-card" bordered={false}>
@@ -338,6 +339,7 @@ export const Settings: React.FC = () => {
           </Form>
         </Card>
         <McpAccessCard />
+        <RollupCard />
       </div>
     </div>
   );

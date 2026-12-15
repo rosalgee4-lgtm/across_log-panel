@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"access-log-analytics/internal/handler"
 	"access-log-analytics/internal/mcpserver"
 	"access-log-analytics/internal/middleware"
+	"access-log-analytics/internal/rollup"
 	"access-log-analytics/internal/service"
 	"access-log-analytics/internal/web"
 	"github.com/gin-gonic/gin"
@@ -127,6 +129,10 @@ func main() {
 	mcpHandler := handler.NewMCPHandler()
 	userIPHandler := handler.NewUserIPHandler(userIPSvc)
 	ipLookupHandler := handler.NewIPLookupHandler()
+	rollupHandler := handler.NewRollupHandler()
+
+	// Hourly pre-aggregation worker. It does nothing until enabled in the settings.
+	rollup.Default().Start(context.Background())
 
 	// 5. Setup Gin Engine
 	gin.SetMode(gin.ReleaseMode)
@@ -169,6 +175,11 @@ func main() {
 			protected.GET("/settings/database", settingsHandler.GetDatabaseSettings)
 			protected.POST("/settings/database/test", settingsHandler.TestDatabaseConnection)
 			protected.POST("/settings/database/save", settingsHandler.SaveDatabaseSettings)
+
+			// Hourly pre-aggregation (rollup) switch, progress and removal
+			protected.GET("/settings/rollup", rollupHandler.GetStatus)
+			protected.POST("/settings/rollup", rollupHandler.Update)
+			protected.DELETE("/settings/rollup/tables", rollupHandler.DropTables)
 
 			// AI access (MCP endpoint) switch and access token
 			protected.GET("/settings/mcp", mcpHandler.GetSettings)

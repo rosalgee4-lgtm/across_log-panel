@@ -14,6 +14,7 @@ import {
   McpSettings,
   NodeOverview,
   NodeStatItem,
+  RollupStatus,
   SearchDetectResult,
   TrendPoint,
   UserHostItem,
@@ -49,6 +50,9 @@ export const settingsApi = {
   setMcpEnabled: (enabled: boolean) => client.post<McpSettings>('/settings/mcp', { enabled }),
   generateMcpToken: () => client.post<{ token: string; settings: McpSettings }>('/settings/mcp/token'),
   revokeMcpToken: () => client.delete<McpSettings>('/settings/mcp/token'),
+  getRollup: () => client.get<RollupStatus>('/settings/rollup'),
+  setRollup: (data: { enabled: boolean; backfill_days: number }) => client.post<RollupStatus>('/settings/rollup', data),
+  dropRollup: () => client.delete<RollupStatus>('/settings/rollup/tables'),
 };
 
 // Dashboard API

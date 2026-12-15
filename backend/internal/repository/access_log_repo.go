@@ -3,13 +3,21 @@ package repository
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"access-log-analytics/internal/database"
 	"access-log-analytics/internal/model"
+	"access-log-analytics/internal/rollup"
 	"access-log-analytics/internal/utils"
 )
+
+// rollupFailed notes a hybrid query that did not work; the caller then answers from
+// the raw log exactly as it did before the rollup existed.
+func rollupFailed(what string, err error) {
+	log.Printf("[预聚合] %s 改用原始日志查询: %v", what, err)
+}
 
 type AccessLogRepository struct {
 	dbMgr *database.ClickHouseManager
@@ -174,6 +182,14 @@ func (r *AccessLogRepository) GetDashboardOverview(ctx context.Context, startUTC
 		return model.DashboardOverview{}, err
 	}
 
+	if plan, ok := rollup.Default().Plan(startUTC, endUTC); ok {
+		ov, err := r.overviewFromRollup(ctx, conn, plan)
+		if err == nil {
+			return ov, nil
+		}
+		rollupFailed("总览", err)
+	}
+
 	query := `
 		SELECT
 			count() AS total_requests,
@@ -236,6 +252,16 @@ func (r *AccessLogRepository) GetTrend(ctx context.Context, startUTC, endUTC tim
 		}
 	}
 
+	if ckInterval == "INTERVAL 1 HOUR" || ckInterval == "INTERVAL 1 DAY" {
+		if plan, ok := rollup.Default().Plan(startUTC, endUTC); ok {
+			points, err := r.trendFromRollup(ctx, conn, plan, ckInterval)
+			if err == nil {
+				return points, nil
+			}
+			rollupFailed("趋势", err)
+		}
+	}
+
 	query := fmt.Sprintf(`
 		SELECT
 			toStartOfInterval(time, %s) AS bucket,
@@ -292,6 +318,17 @@ func (r *AccessLogRepository) GetHostRanking(ctx context.Context, startUTC, endU
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 	if limit <= 0 {
 		limit = 20
+	}
+
+	// The rollup has neither a node nor a user dimension, so filtered rankings stay on the raw log.
+	if nodeID == nil && userID == nil {
+		if plan, ok := rollup.Default().Plan(startUTC, endUTC); ok {
+			list, err := r.hostRankingFromRollup(ctx, conn, plan, limit)
+			if err == nil {
+				return list, nil
+			}
+			rollupFailed("Host 排行", err)
+		}
 	}
 
 	// Two steps in one statement. The inner query picks the top hosts by request
@@ -821,12 +858,20 @@ func (r *AccessLogRepository) GetNodeRanking(ctx context.Context, startUTC, endU
 	if limit <= 0 {
 		limit = 50
 	}
+	if plan, ok := rollup.Default().Plan(startUTC, endUTC); ok {
+		list, err := r.nodeRankingFromRollup(ctx, conn, plan, limit)
+		if err == nil {
+			return list, nil
+		}
+		rollupFailed("节点排行", err)
+	}
+
 	query := `
 		SELECT node_id, count() AS requests, uniqExact(user_id) AS users, uniqExact(user_ip) AS ips
 		FROM default.access_log
 		WHERE time >= ? AND time <= ?
 		GROUP BY node_id
-		ORDER BY requests DESC
+		ORDER BY requests DESC, node_id ASC
 		LIMIT ?
 	`
 	rows, err := conn.Query(ctx, query, startUTC, endUTC, limit)

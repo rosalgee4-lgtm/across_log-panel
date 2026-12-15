@@ -45,6 +45,12 @@ type MCPSettingsResponse struct {
 	Tools          []string `json:"tools"`
 }
 
+// RollupConfig controls the optional hourly pre-aggregation kept in ClickHouse.
+type RollupConfig struct {
+	Enabled      bool `json:"enabled"`
+	BackfillDays int  `json:"backfill_days"` // how far back the panel builds and keeps using the rollup
+}
+
 // AppConfig represents general system configuration
 type AppConfig struct {
 	Port         int              `json:"port"`
@@ -53,4 +59,5 @@ type AppConfig struct {
 	AdminPassHash string          `json:"admin_pass_hash"`
 	ClickHouse   ClickHouseConfig `json:"clickhouse"`
 	MCP          MCPConfig        `json:"mcp"`
+	Rollup       RollupConfig     `json:"rollup"`
 }
