@@ -3,6 +3,11 @@
 > 专为 ClickHouse `default.access_log` 用户访问日志量身打造的高性能、可视化查询与全链路深度分析系统。
 > 原生支持通过 8123 端口 HTTP 协议连接，可在 Web 面板动态配置并热重载数据库地址。
 
+本仓库 fork 自 [Grandova/across_log-panel](https://github.com/Grandova/across_log-panel)，在其基础上增加了两项功能：
+
+- **用户 IP 归属与跨省标记**：用离线 IP 归属地库识别每个用户用过的 IP 在哪个省，标出跨省使用的用户。
+- **AI 接入 (MCP)**：让支持 MCP 的 AI 助手用只读工具直接查询访问日志。
+
 ---
 
 ## ⚡ Linux 一键安装命令 (推荐)
@@ -15,7 +20,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_lo
 
 > **自动化部署特性**：
 > - 纯净直连下载，无任何第三方镜像依赖，专为海外服务器环境优化；
-> - 自动释放端口与平滑替换，安装自包含前端界面的单一 Linux 二进制程序到 `/usr/local/bin/access-log-analytics`；
+> - 自动释放端口与平滑替换，安装单一 Linux 二进制程序（约 45 MB，内含前端界面和 IPv4 归属地库）到 `/usr/local/bin/access-log-analytics`；
 > - 自动注册并启动 `systemd` 后台守护服务 `access-log-analytics`（开机自启、崩溃自动重启）；
 > - 安装便捷终端管理命令 `access-log`。
 
@@ -35,6 +40,11 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_lo
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_log-panel/main/install.sh)"
 ```
+
+升级不会改动已有的账号、数据库连接和审计日志。两项新功能各有一个需要手动完成的可选步骤：
+
+- **IPv6 归属识别**：IPv6 归属地库不随安装下发，需要时按下文「用户 IP 归属」放入 `data` 目录。
+- **AI 接入**：MCP 接口默认关闭，需要时按下文「AI 接入 (MCP)」生成令牌并开启。
 
 ---
 
@@ -104,17 +114,23 @@ flowchart TB
         UI_Host["Host 排行与画像"]
         UI_User["UID 深度画像"]
         UI_Domain["域名反查 UID"]
+        UI_UserIP["用户 IP 归属 (跨省标记)"]
         UI_Explorer["访问记录 Data Explorer (流式 CSV)"]
         UI_Global["Header (全局搜索 + UTC+8 时区选择器)"]
-        UI_Settings["ClickHouse 动态连接配置面板"]
+        UI_Settings["系统设置 (ClickHouse 连接 / 管理员账号 / AI 接入)"]
     end
+
+    AI["AI 客户端 (支持 MCP)"]
 
     subgraph Backend["后端服务层 (Go + Gin)"]
         MW["中间件 (JWT 鉴权 / 防爆破 / 审计 / CORS)"]
         TZ["时区引擎 (UTC+8 <-> UTC 精准映射)"]
         CK_Mgr["ClickHouseManager (HTTP 8123 / Native 动态连接池与热重载)"]
-        Repo["参数化 SQL 构建器 (PREWHERE / 最小化列 SELECT)"]
+        Repo["参数化 SQL 构建器 (时间范围过滤 / 只取所需列)"]
         Export["CSV Streamer (Chunked 流式传输)"]
+        MCP["MCP 接口 /mcp (只读工具 / 独立令牌)"]
+        Geo["IP 归属查询 (ip2region 离线库)"]
+        Audit["审计日志 (data/audit.jsonl)"]
     end
 
     subgraph ClickHouse["数据存储层"]
@@ -122,10 +138,15 @@ flowchart TB
     end
 
     Browser -->|HTTP REST API + JWT| MW
+    AI -->|Streamable HTTP + 访问令牌| MCP
     MW --> TZ
+    MCP --> TZ
     TZ --> Repo
     Repo --> CK_Mgr
+    Repo --> Geo
     Export --> CK_Mgr
+    MW --> Audit
+    MCP --> Audit
     CK_Mgr -->|HTTP 协议 / 8123 端口| Table
 ```
 
@@ -174,13 +195,24 @@ CLICKHOUSE_USERNAME=default
 CLICKHOUSE_PASSWORD=
 CLICKHOUSE_SECURE=false
 
-# 界面展示时区
+# 界面展示时区（目前固定为 Asia/Shanghai，此项尚未生效）
 APP_TIMEZONE=Asia/Shanghai
 ```
 
 > **账号设置**：一键安装通过终端交互设置账号。手动或 Docker 部署首次启动时填写 `ADMIN_USER` 和 `ADMIN_PASSWORD`；初始化后只持久化密码哈希，可删除 `.env` 中的 `ADMIN_PASSWORD`。后台修改账号会立即使所有旧登录失效，重启后仍使用已保存的新账号。`data/config.json` 含私有配置，请勿上传或公开。
 
 > **提示**：除了直接编辑 `.env` 文件，您可以在登录 Web 面板后，在 **「系统设置」** 界面直接进行可视化修改并一键测试连通性，保存后即刻热生效。
+
+### 数据目录
+
+运行时数据都在 `/opt/across_log-panel/data/`，卸载面板时会保留：
+
+| 文件 | 内容 |
+| --- | --- |
+| `config.json` | 管理员用户名与密码哈希、登录签名密钥、ClickHouse 连接（含数据库密码）、AI 接入开关与访问令牌哈希。保存后的内容优先于 `.env` |
+| `audit.jsonl` | 查询审计日志，面板里展示最近 2000 条 |
+| `ip2region_v6.xdb` | 可选，IPv6 归属地库 |
+| `ip2region_v4.xdb` | 可选，用来替换内置的 IPv4 归属地库 |
 
 ---
 
@@ -271,15 +303,30 @@ claude mcp add --transport http access-log https://<面板地址>/mcp --header "
 2. 聚合查看该 IP 归属的全部 UID 以及发往的 Host 域名；
 3. 在 **节点分析** 中查看各代理节点的吞吐量分布，发现单节点过载风险。
 
+### 场景四：排查跨省使用的账号
+1. 打开 **用户 IP 归属**，选择时间范围（例如最近 7 天），打开「只看跨省用户」；
+2. 列表按省份数从多到少排列，UID 前带「跨省」标记，鼠标悬停可看到具体是哪几个省；
+3. 展开某个用户，对比各 IP 的归属地、运营商、请求占比和首末次出现时间：只有零星请求的外省 IP 多半是手机流量的归属偏差，多个省份长期并行使用则更像是账号共享；
+4. 点击 UID 或 IP 继续下钻到 **用户画像** 或 **IP 行为分析**。
+
+### 场景五：让 AI 助手代查
+1. 在「系统设置 → AI 接入 (MCP)」生成令牌并开启，把配置加到 AI 客户端；
+2. 直接用自然语言提问，例如“最近 24 小时访问 `api.openai.com` 最多的 10 个 UID 是谁”“UID 16728 昨天都访问了什么”；
+3. AI 的每次查询都会出现在 **查询审计日志** 里，用户名为 `mcp`。
+
 ---
 
 ## 📈 性能与规模演进说明
 
-- **当前规模（数十万~数百万条）**：系统直接对原始表 `default.access_log` 执行参数化聚合查询，严格使用 `PREWHERE` 命中时间主键，只检索必要列，响应均在毫秒级。
-- **超大规模演进（上千万~上亿条）**：可在 `migrations/clickhouse/002_mv_hourly_stats.sql` 中启用小时级预聚合物化视图（`AggregatingMergeTree`），大盘趋势与 Top Host 查询将秒级命中物化视图，原始 UID/Host 详情与明细流水依然无缝穿透查底表。
+- **查询方式**：所有统计都直接对原始表 `default.access_log` 执行参数化聚合查询，每条查询都带时间范围条件（`WHERE time >= ? AND time <= ?`）并且只读取需要的列。建表时把 `time` 放在排序键最前（见 `migrations/clickhouse/001_initial_schema.sql`），时间范围过滤才能命中主键索引。
+- **响应时间** 取决于数据量和所选时间范围。数据量大时，优先缩短时间范围。
+- **预聚合（尚未接入）**：`migrations/clickhouse/002_mv_hourly_stats.sql` 提供了一份小时级预聚合物化视图（`AggregatingMergeTree`）的建表脚本，供上千万到上亿条规模时使用。面板目前的查询还没有改为读取这张视图，执行该脚本本身不会让面板变快。
+- **用户 IP 归属** 需要把时间范围内全部「UID + IP」组合取回后端再做归属识别，单次最多 100 万个组合，结果缓存 60 秒。
 
 ---
 
 ## 📄 开源许可证
 
 MIT License.
+
+内置的 IP 归属地库来自 [ip2region](https://github.com/lionsoul2014/ip2region)，按 Apache-2.0 / MIT 双许可分发。
