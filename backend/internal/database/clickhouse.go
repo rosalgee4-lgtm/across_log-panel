@@ -24,7 +24,12 @@ type ClickHouseManager struct {
 	version   string
 	latencyMs int64
 	connected bool
+	lastCheck time.Time
 }
+
+// statusCheckInterval limits how often GetStatus actually queries ClickHouse, so
+// polling the status (or the unauthenticated health endpoint) cannot load the database.
+var statusCheckInterval = 5 * time.Second
 
 var (
 	GlobalCKManager *ClickHouseManager
@@ -164,6 +169,7 @@ func (m *ClickHouseManager) Connect(cfg model.ClickHouseConfig) error {
 	m.version = version
 	m.latencyMs = time.Since(start).Milliseconds()
 	m.lastError = ""
+	m.lastCheck = time.Now()
 
 	return nil
 }
@@ -209,23 +215,37 @@ func (m *ClickHouseManager) TestConnection(cfg model.ClickHouseConfig) (string, 
 // GetStatus returns the current connection status and telemetry
 func (m *ClickHouseManager) GetStatus() (connected bool, version string, latencyMs int64, lastError string) {
 	m.mutex.RLock()
-	defer m.mutex.RUnlock()
+	conn, due := m.conn, time.Since(m.lastCheck) >= statusCheckInterval
+	m.mutex.RUnlock()
 
-	// Proactively check if connection is still healthy if currently connected
-	if m.connected && m.conn != nil {
+	// Re-check an established connection at most once per interval. This runs even
+	// when the last check failed: the driver reconnects by itself, so a ClickHouse
+	// restart is picked up again instead of leaving the panel disconnected until the
+	// settings are saved again. The query runs without holding the lock.
+	if conn != nil && due {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
 		start := time.Now()
 		var v string
-		if err := m.conn.QueryRow(ctx, "SELECT version()").Scan(&v); err != nil {
-			m.connected = false
-			m.lastError = err.Error()
-		} else {
-			m.version = v
-			m.latencyMs = time.Since(start).Milliseconds()
-			m.lastError = ""
+		err := conn.QueryRow(ctx, "SELECT version()").Scan(&v)
+		cancel()
+
+		m.mutex.Lock()
+		if m.conn == conn { // not replaced by a settings change in the meantime
+			m.lastCheck = time.Now()
+			if err != nil {
+				m.connected = false
+				m.lastError = err.Error()
+			} else {
+				m.connected = true
+				m.version = v
+				m.latencyMs = time.Since(start).Milliseconds()
+				m.lastError = ""
+			}
 		}
+		m.mutex.Unlock()
 	}
 
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
 	return m.connected, m.version, m.latencyMs, m.lastError
 }

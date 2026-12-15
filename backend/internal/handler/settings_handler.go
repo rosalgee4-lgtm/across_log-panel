@@ -54,16 +54,15 @@ func (h *SettingsHandler) TestDatabaseConnection(c *gin.Context) {
 		return
 	}
 
-	// If password is blank, use current password
-	if req.Password == "" {
-		req.Password = config.GetConfig().ClickHouse.Password
-	}
+	// A blank password means "the saved one", but only for the saved server and account.
+	withheld := config.StoredClickHousePasswordWithheld(req)
+	req = config.WithStoredClickHousePassword(req)
 
 	version, latency, err := h.dbMgr.TestConnection(req)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
-			"error":   fmt.Sprintf("ClickHouse 连接失败: %v", err),
+			"error":   fmt.Sprintf("ClickHouse 连接失败: %v%s", err, passwordHint(withheld)),
 		})
 		return
 	}
@@ -84,17 +83,15 @@ func (h *SettingsHandler) SaveDatabaseSettings(c *gin.Context) {
 		return
 	}
 
-	// If password is blank, retain current password
-	currentCK := config.GetConfig().ClickHouse
-	if req.Password == "" {
-		req.Password = currentCK.Password
-	}
+	// A blank password means "the saved one", but only for the saved server and account.
+	withheld := config.StoredClickHousePasswordWithheld(req)
+	req = config.WithStoredClickHousePassword(req)
 
 	// 1. Test first
 	version, latency, err := h.dbMgr.TestConnection(req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error": fmt.Sprintf("新配置无法连接 ClickHouse，保存中止: %v", err),
+			"error": fmt.Sprintf("新配置无法连接 ClickHouse，保存中止: %v%s", err, passwordHint(withheld)),
 		})
 		return
 	}
@@ -131,4 +128,12 @@ func (h *SettingsHandler) SaveDatabaseSettings(c *gin.Context) {
 		"version":    version,
 		"latency_ms": latency,
 	})
+}
+
+// passwordHint explains a failed connection that was attempted without the saved password.
+func passwordHint(withheld bool) string {
+	if !withheld {
+		return ""
+	}
+	return "（主机、端口、用户名或协议与已保存的连接不同，未沿用已保存的密码，请重新输入密码）"
 }

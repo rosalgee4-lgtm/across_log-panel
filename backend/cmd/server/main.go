@@ -71,7 +71,15 @@ func main() {
 	}
 
 	if len(os.Args) == 2 && os.Args[1] == "--check-admin" {
+		// Exit status 3 tells install.sh that the account still has the published
+		// default password and must be set again.
+		if config.UsesLegacyDefaultPassword() {
+			os.Exit(3)
+		}
 		return
+	}
+	if config.UsesLegacyDefaultPassword() {
+		log.Printf("[安全] 管理员仍在使用早期版本的默认密码，该密码已停用，无法登录。请运行 access-log account 重新设置账号")
 	}
 
 	// 2. Initialize ClickHouse connection pool
@@ -108,19 +116,22 @@ func main() {
 	// 5. Setup Gin Engine
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
+	// Believe X-Forwarded-For only from known reverse proxies (this machine by default),
+	// so a client cannot pick the IP used for the login lockout and the audit log.
+	if err := r.SetTrustedProxies(config.TrustedProxies()); err != nil {
+		log.Fatalf("TRUSTED_PROXIES 配置无效: %v", err)
+	}
 
 	// Middlewares
 	r.Use(middleware.CorsMiddleware())
 
-	// Health Check
+	// Health check. It needs no login, so it says nothing about the database beyond
+	// whether it is reachable; details are on the settings page.
 	r.GET("/api/v1/health", func(c *gin.Context) {
-		connected, version, latency, lastErr := dbMgr.GetStatus()
+		connected, _, _, _ := dbMgr.GetStatus()
 		c.JSON(http.StatusOK, gin.H{
 			"status":            "ok",
 			"clickhouse_online": connected,
-			"version":           version,
-			"latency_ms":        latency,
-			"last_error":        lastErr,
 		})
 	})
 

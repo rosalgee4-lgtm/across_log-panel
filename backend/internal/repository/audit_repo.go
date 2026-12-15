@@ -47,6 +47,8 @@ func (r *AuditRepository) load() {
 		return
 	}
 	defer f.Close()
+	// Files written by earlier versions were world-readable.
+	_ = os.Chmod(r.filePath, 0600)
 
 	scanner := bufio.NewScanner(f)
 	var loaded []model.AuditLogEntry
@@ -101,8 +103,8 @@ func (r *AuditRepository) Record(username, clientIP, action, target, details str
 	bytes, err := json.Marshal(entry)
 	if err == nil {
 		bytes = append(bytes, '\n')
-		_ = os.MkdirAll(filepath.Dir(r.filePath), 0755)
-		f, err := os.OpenFile(r.filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		_ = os.MkdirAll(filepath.Dir(r.filePath), 0700)
+		f, err := os.OpenFile(r.filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 		if err == nil {
 			_, _ = f.Write(bytes)
 			_ = f.Close()
@@ -114,7 +116,7 @@ func (r *AuditRepository) Clear() error {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	if err := os.WriteFile(r.filePath, nil, 0644); err != nil {
+	if err := os.WriteFile(r.filePath, nil, 0600); err != nil {
 		return err
 	}
 	r.logs = nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,8 +59,13 @@ func LoadConfig(requireAdmin bool) (*model.AppConfig, error) {
 			cfg.Port = val
 		}
 	}
+	ignoredPublishedSecret := false
 	if s := os.Getenv("JWT_SECRET"); s != "" {
-		cfg.JWTSecret = s
+		if isPublishedJWTSecret(s) {
+			ignoredPublishedSecret = true
+		} else {
+			cfg.JWTSecret = s
+		}
 	}
 	if u := os.Getenv("ADMIN_USER"); u != "" {
 		cfg.AdminUser = u
@@ -112,7 +118,9 @@ func LoadConfig(requireAdmin bool) (*model.AppConfig, error) {
 		if savedCfg.AdminPassHash != "" {
 			cfg.AdminPassHash = savedCfg.AdminPassHash
 		}
-		if savedCfg.JWTSecret != "" {
+		if isPublishedJWTSecret(savedCfg.JWTSecret) {
+			ignoredPublishedSecret = true
+		} else if savedCfg.JWTSecret != "" {
 			cfg.JWTSecret = savedCfg.JWTSecret
 		}
 		cfg.MCP = savedCfg.MCP
@@ -121,6 +129,9 @@ func LoadConfig(requireAdmin bool) (*model.AppConfig, error) {
 	}
 	if requireAdmin && (cfg.AdminUser == "" || cfg.AdminPassHash == "") {
 		return nil, errors.New("首次启动请在环境配置中设置 ADMIN_USER 和 ADMIN_PASSWORD")
+	}
+	if ignoredPublishedSecret && requireAdmin {
+		log.Printf("[安全] 检测到早期版本公开过的登录签名密钥，已弃用；所有旧登录会话失效")
 	}
 	if cfg.JWTSecret == "" {
 		key := make([]byte, 32)
@@ -151,10 +162,8 @@ func SaveClickHouseConfig(newCK model.ClickHouseConfig) error {
 	configMutex.Lock()
 	defer configMutex.Unlock()
 
-	// If new password is blank, preserve existing password if host matches
-	if newCK.Password == "" && globalConfig.ClickHouse.Password != "" {
-		newCK.Password = globalConfig.ClickHouse.Password
-	}
+	// A blank password keeps the saved one, but only for the same server and account.
+	newCK = withStoredPassword(globalConfig.ClickHouse, newCK)
 
 	next := *globalConfig
 	next.ClickHouse = newCK

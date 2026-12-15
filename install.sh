@@ -100,6 +100,10 @@ JWT_SECRET=
 ADMIN_USER=
 ADMIN_PASSWORD=
 
+# 反向代理：只有这里列出的地址发来的 X-Forwarded-For 才会被采信（逗号分隔，可写网段）。
+# 留空 = 只信任本机上的反向代理；none = 不信任任何代理
+TRUSTED_PROXIES=
+
 # ClickHouse 连接 (可通过 Web 面板「系统设置」随时修改)
 CLICKHOUSE_PROTOCOL=http
 CLICKHOUSE_HOST=127.0.0.1
@@ -116,8 +120,11 @@ EOF
     echo -e "${GREEN}[成功] 已创建配置文件: ${INSTALL_DIR}/.env${NC}"
 
 else
+    # Earlier versions created these readable by every local user.
+    chmod 600 "${INSTALL_DIR}/.env"
     echo -e "${YELLOW}[提示] 配置文件已存在，保留现有配置。${NC}"
 fi
+chmod 700 "${INSTALL_DIR}/data"
 
 # 4. Create systemd service
 echo -e "${BLUE}[4/5] 配置 systemd 后台常驻服务...${NC}"
@@ -251,9 +258,14 @@ esac
 EOF
 chmod +x "${CLI_TARGET}"
 
-if (cd "$INSTALL_DIR" && "$BIN_TARGET" --check-admin) >/dev/null 2>&1; then
+admin_state=0
+(cd "$INSTALL_DIR" && "$BIN_TARGET" --check-admin) >/dev/null 2>&1 || admin_state=$?
+if [ "$admin_state" -eq 0 ]; then
     read -r -p "已有管理员账号，是否修改用户名和密码？[y/N]: " change_account
     if [[ "$change_account" =~ ^[yY]$ ]]; then "$CLI_TARGET" account; fi
+elif [ "$admin_state" -eq 3 ]; then
+    echo -e "${YELLOW}[安全] 当前管理员仍在使用早期版本的默认密码，该密码已公开并已停用，必须重新设置账号：${NC}"
+    "$CLI_TARGET" account
 else
     echo "请设置管理员账号与密码："
     "$CLI_TARGET" account

@@ -12,6 +12,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// maxTrackedLoginClients bounds the failed-login table.
+const maxTrackedLoginClients = 10000
+
 type AuthService struct {
 	loginAttempts map[string]int
 	lockoutUntil  map[string]time.Time
@@ -53,6 +56,11 @@ func (s *AuthService) Login(username, password, clientIP string) (*model.LoginRe
 	if err := bcrypt.CompareHashAndPassword([]byte(appCfg.AdminPassHash), []byte(password)); err != nil {
 		s.recordFailedAttempt(clientIP)
 		return nil, errors.New("用户名或密码错误")
+	}
+
+	// The default password of the first public releases is known to everyone.
+	if password == config.LegacyDefaultPassword {
+		return nil, errors.New("默认密码已停用，请在服务器上运行 access-log account 重新设置管理员账号")
 	}
 
 	// Reset attempts on successful login
@@ -119,6 +127,15 @@ func (s *AuthService) checkLockout(clientIP string) error {
 }
 
 func (s *AuthService) recordFailedAttempt(clientIP string) {
+	// Keep the table bounded: forget addresses that are not currently locked out.
+	if len(s.loginAttempts) >= maxTrackedLoginClients {
+		for ip := range s.loginAttempts {
+			if until, locked := s.lockoutUntil[ip]; !locked || time.Now().After(until) {
+				delete(s.loginAttempts, ip)
+				delete(s.lockoutUntil, ip)
+			}
+		}
+	}
 	s.loginAttempts[clientIP]++
 	if s.loginAttempts[clientIP] >= 5 {
 		// Lock for 5 minutes after 5 failed attempts

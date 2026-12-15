@@ -97,12 +97,12 @@ func (s *LogService) ExportCSV(ctx context.Context, req model.LogQueryRequest, w
 		row := []string{
 			log.TimeLocal,
 			log.TimeUTC,
-			log.Network,
+			csvText(log.Network),
 			strconv.Itoa(int(log.NodeID)),
 			strconv.FormatInt(log.UserID, 10),
-			log.UserIP,
-			log.Host,
-			log.DestIP,
+			csvText(log.UserIP),
+			csvText(log.Host),
+			csvText(log.DestIP),
 			strconv.Itoa(int(log.DestPort)),
 		}
 		if err := csvWriter.Write(row); err != nil {
@@ -120,6 +120,16 @@ func (s *LogService) ExportCSV(ctx context.Context, req model.LogQueryRequest, w
 	s.auditRepo.Record(username, clientIP, "EXPORT_CSV", fmt.Sprintf("Exported %d records", count), "", costMs)
 
 	return count, err
+}
+
+// csvText keeps a logged value from being run as a formula when the export is opened
+// in a spreadsheet: cells starting with = + - @ (or a tab / carriage return) are
+// prefixed with an apostrophe, which spreadsheets show as plain text.
+func csvText(v string) string {
+	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return "'" + v
+	}
+	return v
 }
 
 var (

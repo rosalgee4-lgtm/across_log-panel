@@ -109,3 +109,20 @@ func TestIPListIsCappedButCounted(t *testing.T) {
 		t.Fatalf("ip_count %d, listed %d, top requests %d", u.IPCount, len(u.IPs), u.IPs[0].Requests)
 	}
 }
+
+func TestCSVTextNeutralisesFormulas(t *testing.T) {
+	for in, want := range map[string]string{
+		"www.example.com":   "www.example.com",
+		"203.0.113.7":       "203.0.113.7",
+		"":                  "",
+		"=HYPERLINK(\"x\")": "'=HYPERLINK(\"x\")",
+		"+1+1":              "'+1+1",
+		"-cmd":              "'-cmd",
+		"@SUM(A1)":          "'@SUM(A1)",
+		"\tx":               "'\tx",
+	} {
+		if got := csvText(in); got != want {
+			t.Errorf("csvText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

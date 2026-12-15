@@ -259,7 +259,7 @@ export const Settings: React.FC = () => {
                 <Form.Item
                   name="password"
                   label="数据库密码 (Password)"
-                  extra={currentConfig?.has_password ? '当前已设置密码。留空则保持现有密码不变' : '无密码留空即可'}
+                  extra={currentConfig?.has_password ? '当前已设置密码。主机、端口、用户名和协议都不变时，留空会沿用现有密码；改了其中任何一项需要重新输入' : '无密码留空即可'}
                 >
                   <Input.Password prefix={<LockOutlined />} placeholder="留空保持现有密码" />
                 </Form.Item>
