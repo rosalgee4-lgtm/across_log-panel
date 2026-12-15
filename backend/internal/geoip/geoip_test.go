@@ -178,3 +178,76 @@ func TestASNDataDirOverride(t *testing.T) {
 		t.Fatalf("did not fall back to the embedded table: AS%d, %+v", loc.ASN, r.Status())
 	}
 }
+
+func TestProvinceFromSubdivision(t *testing.T) {
+	for _, c := range []struct{ iso, name, want string }{
+		{"", "Guangdong", "广东"},
+		{"", "Shanxi", "山西"},
+		{"", "Shaanxi", "陕西"}, // one letter apart from 山西
+		{"", "Inner Mongolia", "内蒙古"},
+		{"", "Inner Mongolia Autonomous Region", "内蒙古"},
+		{"", "Guangxi Zhuang Autonomous Region", "广西"},
+		{"", "Xinjiang Uygur Autonomous Region", "新疆"},
+		{"", "Tibet", "西藏"},
+		{"", " beijing ", "北京"},
+		{"GD", "whatever", "广东"}, // an ISO code wins over the name
+		{"sn", "", "陕西"},
+		{"", "California", ""},
+		{"", "", ""},
+	} {
+		if got := provinceFromSubdivision(c.iso, c.name); got != c.want {
+			t.Errorf("provinceFromSubdivision(%q, %q) = %q, want %q", c.iso, c.name, got, c.want)
+		}
+	}
+}
+
+func TestCrossCheck(t *testing.T) {
+	r := Load(t.TempDir())
+	if r.Status().Alt {
+		t.Fatal("a second database was loaded from an empty data directory")
+	}
+	guangdong := r.Lookup("113.92.157.29")
+	if alt, check := r.CrossCheck("113.92.157.29", guangdong); alt != "" || check != "" {
+		t.Fatalf("cross-check produced a result without a second database: %q %q", alt, check)
+	}
+
+	// A second database that falls back to Beijing for what it cannot place (as DB-IP does).
+	answers := map[string]string{"113.92.157.29": "广东", "36.112.0.1": "北京", "222.82.0.1": "北京", "202.103.24.68": "湖南", "8.8.8.8": ""}
+	r.UseAltSource("test-db", "北京", func(addr netip.Addr) string { return answers[addr.String()] })
+	for ip, want := range map[string][2]string{
+		"113.92.157.29":        {"广东", CheckConfirmed},
+		"::ffff:113.92.157.29": {"广东", CheckConfirmed},
+		"36.112.0.1":           {"北京", CheckConfirmed},  // really Beijing in both
+		"222.82.0.1":           {"北京", CheckUnverified}, // main says 新疆; "Beijing" is only the fallback
+		"202.103.24.68":        {"湖南", CheckConflict},   // main says 湖北
+		"219.141.136.10":       {"", CheckUnverified},   // the second database has nothing
+		"8.8.8.8":              {"", ""},                // not a mainland province: nothing to confirm
+		"192.168.1.1":          {"", ""},
+		"not-an-ip":            {"", ""},
+	} {
+		alt, check := r.CrossCheck(ip, r.Lookup(ip))
+		if alt != want[0] || check != want[1] {
+			t.Errorf("%s: alt %q check %q, want %q %q", ip, alt, check, want[0], want[1])
+		}
+	}
+
+	// A source without a fallback province: Beijing against another province is a real conflict.
+	r.UseAltSource("strict-db", "", func(addr netip.Addr) string { return answers[addr.String()] })
+	if _, check := r.CrossCheck("222.82.0.1", r.Lookup("222.82.0.1")); check != CheckConflict {
+		t.Errorf("without a fallback province the mismatch must be a conflict, got %q", check)
+	}
+}
+
+func TestBrokenSecondDatabaseIsIgnored(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "dbip-city-lite.mmdb"), []byte("not an mmdb file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := Load(dir)
+	if r.Status().Alt {
+		t.Fatal("a corrupt second database was loaded")
+	}
+	if r.Lookup("113.92.157.29").Region() != "广东" {
+		t.Fatal("the main database stopped working")
+	}
+}

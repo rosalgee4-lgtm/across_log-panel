@@ -20,12 +20,13 @@ func NewUserIPHandler(userIPSvc *service.UserIPService) *UserIPHandler {
 // GetUserIPs handles GET /api/v1/stats/user-ips
 func (h *UserIPHandler) GetUserIPs(c *gin.Context) {
 	q := service.UserIPQuery{
-		StartTime: c.Query("start_time"),
-		EndTime:   c.Query("end_time"),
-		Preset:    c.Query("preset"),
-		CrossOnly: c.Query("cross_only") == "1" || c.Query("cross_only") == "true",
-		Region:    strings.TrimSpace(c.Query("region")),
-		SortBy:    c.Query("sort_by"),
+		StartTime:     c.Query("start_time"),
+		EndTime:       c.Query("end_time"),
+		Preset:        c.Query("preset"),
+		CrossOnly:     c.Query("cross_only") == "1" || c.Query("cross_only") == "true",
+		ConfirmedOnly: c.Query("confirmed_only") == "1" || c.Query("confirmed_only") == "true",
+		Region:        strings.TrimSpace(c.Query("region")),
+		SortBy:        c.Query("sort_by"),
 	}
 	q.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 	q.PageSize, _ = strconv.Atoi(c.DefaultQuery("page_size", "50"))

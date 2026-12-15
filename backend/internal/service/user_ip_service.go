@@ -27,6 +27,7 @@ const (
 type UserIPQuery struct {
 	StartTime, EndTime, Preset string
 	CrossOnly                  bool   // only users spanning two or more provinces
+	ConfirmedOnly              bool   // only users whose cross-province status both IP databases confirm
 	UserID                     *int64 // only this UID
 	Region                     string // only users seen in this province
 	SortBy                     string // "regions" (default), "ips", "requests", "last_seen", "user_id"
@@ -35,12 +36,15 @@ type UserIPQuery struct {
 
 // userIPSnapshot is the full per-user aggregation for one time range.
 type userIPSnapshot struct {
-	users         []model.UserIPSummary
-	crossUsers    int
-	unlocatedIPv6 int
-	truncated     bool
-	regions       []string
-	builtAt       time.Time
+	users          []model.UserIPSummary
+	crossUsers     int
+	crossConfirmed int
+	comparedIPs    int
+	agreedIPs      int
+	unlocatedIPv6  int
+	truncated      bool
+	regions        []string
+	builtAt        time.Time
 }
 
 // UserIPService lists which client IPs each UID used and where those IPs are,
@@ -84,17 +88,20 @@ func (s *UserIPService) Query(ctx context.Context, q UserIPQuery, username, clie
 
 	st := s.geo.Status()
 	resp := &model.UserIPResponse{
-		Total:         len(users),
-		TotalUsers:    len(snap.users),
-		CrossUsers:    snap.crossUsers,
-		UnlocatedIPv6: snap.unlocatedIPv6,
-		Truncated:     snap.truncated,
-		Regions:       snap.regions,
-		IPDatabase:    model.IPDatabaseStatus{V4: st.V4, V6: st.V6, V4Source: st.V4Source, V6Source: st.V6Source},
-		Page:          page,
-		PageSize:      pageSize,
-		Data:          users[from:to],
-		CostMs:        time.Since(start).Milliseconds(),
+		Total:               len(users),
+		TotalUsers:          len(snap.users),
+		CrossUsers:          snap.crossUsers,
+		CrossConfirmedUsers: snap.crossConfirmed,
+		ComparedIPs:         snap.comparedIPs,
+		AgreedIPs:           snap.agreedIPs,
+		UnlocatedIPv6:       snap.unlocatedIPv6,
+		Truncated:           snap.truncated,
+		Regions:             snap.regions,
+		IPDatabase:          model.IPDatabaseStatus{V4: st.V4, V6: st.V6, V4Source: st.V4Source, V6Source: st.V6Source, Alt: st.Alt, AltName: st.AltName, AltBuilt: st.AltBuilt},
+		Page:                page,
+		PageSize:            pageSize,
+		Data:                users[from:to],
+		CostMs:              time.Since(start).Milliseconds(),
 	}
 
 	target := "全部用户"
@@ -157,6 +164,7 @@ func BuildUserIPSnapshot(pairs []model.UserIPPair, geo *geoip.Resolver) *userIPS
 	v6Loaded := geo.Status().V6
 	byUser := make(map[int64]*model.UserIPSummary)
 	regionIndex := make(map[int64]map[string]int)
+	confirmedRegions := make(map[int64]map[string]struct{}) // provinces both databases agree on, per user
 	allRegions := make(map[string]struct{})
 	snap := &userIPSnapshot{builtAt: time.Now()}
 
@@ -177,8 +185,21 @@ func BuildUserIPSnapshot(pairs []model.UserIPPair, geo *geoip.Resolver) *userIPS
 			u.LastSeenAt = p.LastSeen
 		}
 		region := loc.Region()
+		altRegion, check := geo.CrossCheck(p.UserIP, loc)
+		switch check {
+		case geoip.CheckConfirmed:
+			snap.comparedIPs++
+			snap.agreedIPs++
+			if confirmedRegions[p.UserID] == nil {
+				confirmedRegions[p.UserID] = make(map[string]struct{})
+			}
+			confirmedRegions[p.UserID][region] = struct{}{}
+		case geoip.CheckConflict:
+			snap.comparedIPs++
+		}
 		u.IPs = append(u.IPs, model.UserIPItem{
 			IP: p.UserIP, Kind: loc.Kind, Region: region, Location: loc.Label(), ISP: loc.Owner(),
+			AltRegion: altRegion, Check: check,
 			Requests:  p.Requests,
 			FirstSeen: utils.FormatToShanghai(p.FirstSeen),
 			LastSeen:  utils.FormatToShanghai(p.LastSeen),
@@ -214,6 +235,10 @@ func BuildUserIPSnapshot(pairs []model.UserIPPair, geo *geoip.Resolver) *userIPS
 		}
 		u.RegionCount = len(u.Regions)
 		u.CrossProvince = u.RegionCount >= 2
+		u.CrossConfirmed = len(confirmedRegions[u.UserID]) >= 2
+		if u.CrossConfirmed {
+			snap.crossConfirmed++
+		}
 		u.LastSeen = utils.FormatToShanghai(u.LastSeenAt)
 		if u.CrossProvince {
 			snap.crossUsers++
@@ -243,6 +268,9 @@ func FilterUserIPs(users []model.UserIPSummary, q UserIPQuery) []model.UserIPSum
 	out := make([]model.UserIPSummary, 0, len(users))
 	for _, u := range users {
 		if q.CrossOnly && !u.CrossProvince {
+			continue
+		}
+		if q.ConfirmedOnly && !u.CrossConfirmed {
 			continue
 		}
 		if q.UserID != nil && u.UserID != *q.UserID {

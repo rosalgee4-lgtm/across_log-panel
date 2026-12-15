@@ -116,6 +116,7 @@ export const userIpApi = {
     end_time?: string;
     preset?: string;
     cross_only?: 1;
+    confirmed_only?: 1;
     region?: string;
     uid?: string;
     sort_by?: string;

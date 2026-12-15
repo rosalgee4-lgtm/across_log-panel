@@ -11,6 +11,7 @@ import (
 
 	"access-log-analytics/internal/config"
 	"access-log-analytics/internal/database"
+	"access-log-analytics/internal/geoip"
 	"access-log-analytics/internal/handler"
 	"access-log-analytics/internal/mcpserver"
 	"access-log-analytics/internal/middleware"
@@ -98,6 +99,19 @@ func main() {
 	logSvc := service.NewLogService()
 	statsSvc := service.NewStatsService()
 	userIPSvc := service.NewUserIPService()
+
+	// Say which IP databases are in use, so an operator can tell from the log
+	// whether the optional ones were picked up.
+	ipdb := geoip.Default().Status()
+	describe := func(loaded bool, source string) string {
+		if !loaded {
+			return "未加载"
+		}
+		return source
+	}
+	log.Printf("[IP 库] IPv4 归属地: %s | IPv6 归属地: %s | 所属网络(ASN): %s | 省份交叉比对: %s",
+		describe(ipdb.V4, ipdb.V4Source), describe(ipdb.V6, ipdb.V6Source), describe(ipdb.ASN, ipdb.ASNSource),
+		describe(ipdb.Alt, strings.TrimSpace(ipdb.AltName+" "+ipdb.AltBuilt)))
 
 	// 4. Initialize Handlers
 	authHandler := handler.NewAuthHandler(authSvc)

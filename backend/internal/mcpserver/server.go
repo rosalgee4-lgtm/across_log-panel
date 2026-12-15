@@ -538,13 +538,14 @@ func (t *tools) nodeProfile(ctx context.Context, req *mcp.CallToolRequest, in No
 
 type UserIPLocationsIn struct {
 	TimeRange
-	CrossOnly  bool   `json:"cross_only,omitempty" jsonschema:"只返回跨省用户"`
-	UserID     *int64 `json:"user_id,omitempty" jsonschema:"只查这个 UID"`
-	Province   string `json:"province,omitempty" jsonschema:"只返回在该省份出现过的用户，例如 广东、北京、新疆"`
-	SortBy     string `json:"sort_by,omitempty" jsonschema:"排序：provinces（默认，省份数多的在前）、ips、requests、last_seen"`
-	Page       int    `json:"page,omitempty" jsonschema:"页码，从 1 开始"`
-	PageSize   int    `json:"page_size,omitempty" jsonschema:"每页用户数，默认 20，最大 50"`
-	IPsPerUser int    `json:"ips_per_user,omitempty" jsonschema:"每个用户最多列出多少个 IP（按请求数从多到少），默认 10，最大 100；ip_count 始终是真实总数"`
+	CrossOnly     bool   `json:"cross_only,omitempty" jsonschema:"只返回跨省用户"`
+	ConfirmedOnly bool   `json:"confirmed_only,omitempty" jsonschema:"只返回两个 IP 库都确认跨省的用户（需要面板加载了第二个 IP 库）"`
+	UserID        *int64 `json:"user_id,omitempty" jsonschema:"只查这个 UID"`
+	Province      string `json:"province,omitempty" jsonschema:"只返回在该省份出现过的用户，例如 广东、北京、新疆"`
+	SortBy        string `json:"sort_by,omitempty" jsonschema:"排序：provinces（默认，省份数多的在前）、ips、requests、last_seen"`
+	Page          int    `json:"page,omitempty" jsonschema:"页码，从 1 开始"`
+	PageSize      int    `json:"page_size,omitempty" jsonschema:"每页用户数，默认 20，最大 50"`
+	IPsPerUser    int    `json:"ips_per_user,omitempty" jsonschema:"每个用户最多列出多少个 IP（按请求数从多到少），默认 10，最大 100；ip_count 始终是真实总数"`
 }
 
 type UserProvinceOut struct {
@@ -554,36 +555,41 @@ type UserProvinceOut struct {
 }
 
 type UserIPOut struct {
-	IP        string `json:"ip"`
-	Kind      string `json:"kind" jsonschema:"归属类型：cn 为境内省份，overseas 为境外或港澳台，reserved 为内网或保留地址，unknown 为无法识别"`
-	Province  string `json:"province" jsonschema:"境内省份；其他情况为空"`
-	Location  string `json:"location" jsonschema:"归属地全称，例如 广东省 深圳市"`
-	ISP       string `json:"isp"`
-	Requests  int64  `json:"requests"`
-	FirstSeen string `json:"first_seen"`
-	LastSeen  string `json:"last_seen"`
+	IP          string `json:"ip"`
+	Kind        string `json:"kind" jsonschema:"归属类型：cn 为境内省份，overseas 为境外或港澳台，reserved 为内网或保留地址，unknown 为无法识别"`
+	Province    string `json:"province" jsonschema:"境内省份；其他情况为空"`
+	ProvinceAlt string `json:"province_alt" jsonschema:"第二个 IP 库给出的省份，没有则为空"`
+	Check       string `json:"check" jsonschema:"两库比对结果：confirmed 为一致，conflict 为不一致，unverified 为第二库无有效结论；未加载第二库时为空"`
+	Location    string `json:"location" jsonschema:"归属地全称，例如 广东省 深圳市"`
+	ISP         string `json:"isp"`
+	Requests    int64  `json:"requests"`
+	FirstSeen   string `json:"first_seen"`
+	LastSeen    string `json:"last_seen"`
 }
 
 type UserIPUserOut struct {
-	UserID        int64             `json:"user_id"`
-	CrossProvince bool              `json:"cross_province"`
-	Requests      int64             `json:"requests"`
-	IPCount       int               `json:"ip_count"`
-	Provinces     []UserProvinceOut `json:"provinces" jsonschema:"按请求数从多到少"`
-	IPs           []UserIPOut       `json:"ips"`
-	LastSeen      string            `json:"last_seen"`
+	UserID         int64             `json:"user_id"`
+	CrossProvince  bool              `json:"cross_province"`
+	CrossConfirmed bool              `json:"cross_confirmed" jsonschema:"只统计两库一致的 IP 时是否仍然跨省；未加载第二库时恒为 false"`
+	Requests       int64             `json:"requests"`
+	IPCount        int               `json:"ip_count"`
+	Provinces      []UserProvinceOut `json:"provinces" jsonschema:"按请求数从多到少"`
+	IPs            []UserIPOut       `json:"ips"`
+	LastSeen       string            `json:"last_seen"`
 }
 
 type UserIPLocationsOut struct {
-	TimeRange     RangeOut        `json:"time_range"`
-	TotalUsers    int             `json:"total_users" jsonschema:"时间范围内的全部用户数"`
-	CrossUsers    int             `json:"cross_users" jsonschema:"其中的跨省用户数"`
-	MatchedUsers  int             `json:"matched_users" jsonschema:"符合本次筛选条件的用户数"`
-	Page          int             `json:"page"`
-	PageSize      int             `json:"page_size"`
-	Users         []UserIPUserOut `json:"users"`
-	UnlocatedIPv6 int             `json:"unlocated_ipv6" jsonschema:"因未加载 IPv6 归属地库而无法识别的 IPv6 地址数，这些地址不参与跨省判定"`
-	Truncated     bool            `json:"truncated" jsonschema:"为 true 表示用户与 IP 的组合超过统计上限，结果不完整，应缩短时间范围"`
+	TimeRange           RangeOut        `json:"time_range"`
+	TotalUsers          int             `json:"total_users" jsonschema:"时间范围内的全部用户数"`
+	CrossUsers          int             `json:"cross_users" jsonschema:"其中的跨省用户数"`
+	CrossConfirmedUsers int             `json:"cross_confirmed_users" jsonschema:"其中两个 IP 库都确认跨省的用户数"`
+	SecondDatabase      string          `json:"second_database" jsonschema:"用于交叉比对的第二个 IP 库名称，未加载时为空（此时 check、cross_confirmed 无意义）"`
+	MatchedUsers        int             `json:"matched_users" jsonschema:"符合本次筛选条件的用户数"`
+	Page                int             `json:"page"`
+	PageSize            int             `json:"page_size"`
+	Users               []UserIPUserOut `json:"users"`
+	UnlocatedIPv6       int             `json:"unlocated_ipv6" jsonschema:"因未加载 IPv6 归属地库而无法识别的 IPv6 地址数，这些地址不参与跨省判定"`
+	Truncated           bool            `json:"truncated" jsonschema:"为 true 表示用户与 IP 的组合超过统计上限，结果不完整，应缩短时间范围"`
 }
 
 var userIPSortKeys = map[string]string{"": "regions", "provinces": "regions", "ips": "ips", "requests": "requests", "last_seen": "last_seen"}
@@ -599,8 +605,9 @@ func (t *tools) userIPLocations(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 	resp, err := t.userIPs.Query(ctx, service.UserIPQuery{
 		StartTime: in.StartTime, EndTime: in.EndTime, Preset: in.Preset,
-		CrossOnly: in.CrossOnly,
-		UserID:    in.UserID,
+		CrossOnly:     in.CrossOnly,
+		ConfirmedOnly: in.ConfirmedOnly,
+		UserID:        in.UserID,
 		// Accept the full name too: 广东省 and 广东 are the same filter.
 		Region:   geoip.ShortProvince(strings.TrimSpace(in.Province)),
 		SortBy:   sortBy,
@@ -618,12 +625,13 @@ func (t *tools) userIPLocations(ctx context.Context, req *mcp.CallToolRequest, i
 func userIPLocationsOut(rng RangeOut, resp *model.UserIPResponse, ipsPerUser int) UserIPLocationsOut {
 	out := UserIPLocationsOut{
 		TimeRange: rng, TotalUsers: resp.TotalUsers, CrossUsers: resp.CrossUsers, MatchedUsers: resp.Total,
+		CrossConfirmedUsers: resp.CrossConfirmedUsers, SecondDatabase: resp.IPDatabase.AltName,
 		Page: resp.Page, PageSize: resp.PageSize, UnlocatedIPv6: resp.UnlocatedIPv6, Truncated: resp.Truncated,
 		Users: make([]UserIPUserOut, 0, len(resp.Data)),
 	}
 	for _, u := range resp.Data {
 		user := UserIPUserOut{
-			UserID: u.UserID, CrossProvince: u.CrossProvince, Requests: u.Requests, IPCount: u.IPCount, LastSeen: u.LastSeen,
+			UserID: u.UserID, CrossProvince: u.CrossProvince, CrossConfirmed: u.CrossConfirmed, Requests: u.Requests, IPCount: u.IPCount, LastSeen: u.LastSeen,
 			Provinces: make([]UserProvinceOut, 0, len(u.Regions)),
 			IPs:       make([]UserIPOut, 0, min(len(u.IPs), ipsPerUser)),
 		}
@@ -632,7 +640,7 @@ func userIPLocationsOut(rng RangeOut, resp *model.UserIPResponse, ipsPerUser int
 		}
 		for _, ip := range u.IPs[:min(len(u.IPs), ipsPerUser)] {
 			user.IPs = append(user.IPs, UserIPOut{
-				IP: ip.IP, Kind: ip.Kind, Province: ip.Region, Location: ip.Location, ISP: ip.ISP,
+				IP: ip.IP, Kind: ip.Kind, Province: ip.Region, ProvinceAlt: ip.AltRegion, Check: ip.Check, Location: ip.Location, ISP: ip.ISP,
 				Requests: ip.Requests, FirstSeen: ip.FirstSeen, LastSeen: ip.LastSeen,
 			})
 		}

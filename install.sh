@@ -196,11 +196,13 @@ fi
 if [ $# -eq 0 ]; then
     echo "1) 查看状态  2) 启动  3) 停止  4) 重启  5) 查看日志"
     echo "6) 修改管理员账号密码  7) 查看访问地址  8) 编辑配置  9) 卸载  0) 退出"
+    echo "i) 下载/更新可选的 IP 库（IPv6 归属地、省份交叉比对）"
     read -r -p "请选择: " choice
     case "$choice" in
         1) set -- status ;; 2) set -- start ;; 3) set -- stop ;;
         4) set -- restart ;; 5) set -- logs ;; 6) set -- account ;;
         7) set -- address ;; 8) set -- config ;; 9) set -- uninstall ;;
+        i|I) set -- ipdb ;;
         0) exit 0 ;; *) echo "无效选项"; exit 1 ;;
     esac
 fi
@@ -238,6 +240,52 @@ case "$1" in
         printf '%s\n%s\n' "$admin_user" "$admin_password" | "$BIN_TARGET" --set-admin
         unset admin_password confirm_password
         ;;
+    ipdb)
+        data_dir="${INSTALL_DIR}/data"
+        mkdir -p "$data_dir"
+        echo "将下载两个可选的 IP 库到 ${data_dir}："
+        echo "  1) ip2region IPv6 归属地库（约 37 MB）：识别 IPv6 地址的省份"
+        echo "  2) DB-IP City Lite（下载约 60 MB，解压后约 125 MB）：与主库交叉比对省份"
+        echo "     来源 db-ip.com，CC BY 4.0 许可，每月更新；重复运行本命令即可更新"
+        read -r -p "继续？[y/N]: " confirm
+        if [ "$confirm" != "y" ] && [ "$confirm" != "Y" ]; then exit 0; fi
+
+        # Download next to the target and rename, so a failed download never
+        # replaces a working file.
+        part_v6="${data_dir}/.ip2region_v6.xdb.part"
+        part_gz="${data_dir}/.dbip-city-lite.mmdb.gz.part"
+        part_db="${data_dir}/.dbip-city-lite.mmdb.part"
+        trap 'rm -f "$part_v6" "$part_gz" "$part_db"' EXIT
+
+        if curl -fL --progress-bar -o "$part_v6" https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v6.xdb; then
+            mv -f "$part_v6" "${data_dir}/ip2region_v6.xdb"
+            echo "IPv6 归属地库已就绪。"
+        else
+            echo "IPv6 归属地库下载失败，已跳过。"
+        fi
+
+        # DB-IP publishes one file per month; early in a month the new one may not be out yet.
+        year=$(date +%Y); month=$(date +%m); month=${month#0}
+        prev_year=$year; prev_month=$((month - 1))
+        if [ "$prev_month" -eq 0 ]; then prev_month=12; prev_year=$((year - 1)); fi
+        got_dbip=false
+        for ym in "$(printf '%04d-%02d' "$year" "$month")" "$(printf '%04d-%02d' "$prev_year" "$prev_month")"; do
+            if curl -fL --progress-bar -o "$part_gz" "https://download.db-ip.com/free/dbip-city-lite-${ym}.mmdb.gz" \
+                && gunzip -c "$part_gz" > "$part_db"; then
+                mv -f "$part_db" "${data_dir}/dbip-city-lite.mmdb"
+                got_dbip=true
+                echo "DB-IP City Lite（${ym}）已就绪。"
+                break
+            fi
+        done
+        if [ "$got_dbip" != true ]; then echo "DB-IP City Lite 下载失败，已跳过。"; fi
+
+        chmod 600 "${data_dir}"/*.xdb "${data_dir}"/*.mmdb 2>/dev/null || true
+        if systemctl is-active --quiet "$SERVICE_NAME"; then
+            systemctl restart "$SERVICE_NAME"
+            echo "已重启面板以加载新的 IP 库。"
+        fi
+        ;;
     uninstall)
         read -r -p "确定要卸载 Access Log Analytics 吗? (y/N): " confirm
         if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
@@ -251,7 +299,7 @@ case "$1" in
         fi
         ;;
     *)
-        echo "使用方法: access-log {start|stop|restart|status|logs|config|account|address|uninstall}"
+        echo "使用方法: access-log {start|stop|restart|status|logs|config|account|address|ipdb|uninstall}"
         exit 1
         ;;
 esac
@@ -293,6 +341,7 @@ if systemctl is-active --quiet access-log-analytics; then
     echo -e "  ${GREEN}access-log${NC}            - 打开管理菜单"
     echo -e "  ${GREEN}access-log account${NC}    - 修改管理员用户名和密码"
     echo -e "  ${GREEN}access-log address${NC}    - 查看局域网和公网访问地址"
+    echo -e "  ${GREEN}access-log ipdb${NC}       - 下载/更新可选的 IP 库（IPv6 归属地、省份交叉比对）"
     echo -e "  ${GREEN}access-log status${NC}     - 查看运行状态"
     echo -e "  ${GREEN}access-log restart${NC}    - 重启服务"
     echo -e "  ${GREEN}access-log logs${NC}       - 实时查看日志"

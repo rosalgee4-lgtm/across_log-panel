@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -124,5 +125,58 @@ func TestCSVTextNeutralisesFormulas(t *testing.T) {
 		if got := csvText(in); got != want {
 			t.Errorf("csvText(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestCrossProvinceConfirmedByBothDatabases(t *testing.T) {
+	const ipHubei, ipXinjiang = "202.103.24.68", "222.82.0.1"
+	geo := geoip.Load(t.TempDir())
+	// What the second database says. It falls back to 北京 for IPs it cannot place.
+	second := map[string]string{ipGuangdong: "广东", ipGuangdong2: "广东", ipBeijing: "北京", ipHubei: "湖南", ipXinjiang: "北京"}
+	geo.UseAltSource("test-db", "北京", func(addr netip.Addr) string { return second[addr.String()] })
+
+	pair := func(uid int64, ip string) model.UserIPPair {
+		return model.UserIPPair{UserID: uid, UserIP: ip, Requests: 1}
+	}
+	snap := BuildUserIPSnapshot([]model.UserIPPair{
+		pair(1, ipGuangdong), pair(1, ipBeijing), // both provinces confirmed
+		pair(2, ipGuangdong), pair(2, ipHubei), // 湖北 is disputed (second says 湖南)
+		pair(3, ipGuangdong), pair(3, ipXinjiang), // second database only has its fallback for the 新疆 IP
+		pair(4, ipGuangdong), pair(4, ipGuangdong2), // one province
+		pair(5, ipGuangdong), pair(5, ipUS), // overseas IPs take no part
+	}, geo)
+
+	byID := map[int64]model.UserIPSummary{}
+	for _, u := range snap.Users() {
+		byID[u.UserID] = u
+	}
+	for uid, want := range map[int64][2]bool{1: {true, true}, 2: {true, false}, 3: {true, false}, 4: {false, false}, 5: {false, false}} {
+		if u := byID[uid]; u.CrossProvince != want[0] || u.CrossConfirmed != want[1] {
+			t.Errorf("uid %d: cross %v confirmed %v, want %v %v", uid, u.CrossProvince, u.CrossConfirmed, want[0], want[1])
+		}
+	}
+	checks := map[string]string{}
+	for _, u := range snap.Users() {
+		for _, ip := range u.IPs {
+			checks[ip.IP] = ip.Check + "/" + ip.AltRegion
+		}
+	}
+	for ip, want := range map[string]string{ipGuangdong: "confirmed/广东", ipBeijing: "confirmed/北京", ipHubei: "conflict/湖南", ipXinjiang: "unverified/北京", ipUS: "/"} {
+		if checks[ip] != want {
+			t.Errorf("%s: %q, want %q", ip, checks[ip], want)
+		}
+	}
+	// 9 mainland records; the 新疆 one is not comparable, the 湖北 one disagrees.
+	if snap.comparedIPs != 8 || snap.agreedIPs != 7 || snap.crossConfirmed != 1 || snap.CrossUsers() != 3 {
+		t.Errorf("totals: compared %d agreed %d confirmed users %d cross users %d", snap.comparedIPs, snap.agreedIPs, snap.crossConfirmed, snap.CrossUsers())
+	}
+	if got := userIDs(FilterUserIPs(snap.Users(), UserIPQuery{ConfirmedOnly: true})); !slices.Equal(got, []int64{1}) {
+		t.Errorf("confirmed only %v", got)
+	}
+
+	// Without a second database nothing is confirmed and nothing is disputed.
+	plain := BuildUserIPSnapshot([]model.UserIPPair{pair(1, ipGuangdong), pair(1, ipBeijing)}, geoip.Load(t.TempDir()))
+	if u := plain.Users()[0]; !u.CrossProvince || u.CrossConfirmed || u.IPs[0].Check != "" || plain.comparedIPs != 0 {
+		t.Errorf("results without a second database: %+v", u)
 	}
 }

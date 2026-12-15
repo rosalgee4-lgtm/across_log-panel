@@ -38,6 +38,10 @@ export interface UserIpItem {
   kind: 'cn' | 'overseas' | 'reserved' | 'unknown';
   region: string;
   location: string;
+  // Cross-check against the optional second IP database: the province it reports,
+  // and whether it agrees. '' when no second database is loaded or not applicable.
+  alt_region: string;
+  check: '' | 'confirmed' | 'conflict' | 'unverified';
   isp: string;
   requests: number;
   first_seen: string;
@@ -50,6 +54,7 @@ export interface UserIpSummary {
   ip_count: number;
   region_count: number;
   cross_province: boolean;
+  cross_confirmed: boolean;
   regions: { region: string; requests: number; ips: number }[];
   ips: UserIpItem[];
   last_seen: string;
@@ -59,10 +64,13 @@ export interface UserIpResponse {
   total: number;
   total_users: number;
   cross_users: number;
+  cross_confirmed_users: number;
+  compared_ips: number;
+  agreed_ips: number;
   unlocated_ipv6: number;
   truncated: boolean;
   regions: string[];
-  ip_database: { v4: boolean; v6: boolean; v4_source: string; v6_source: string };
+  ip_database: { v4: boolean; v6: boolean; v4_source: string; v6_source: string; alt: boolean; alt_name: string; alt_built: string };
   page: number;
   page_size: number;
   data: UserIpSummary[];

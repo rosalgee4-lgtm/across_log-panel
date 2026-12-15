@@ -189,6 +189,10 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .user-ip-toolbar { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; }
 .user-ip-share { margin-left: 8px; font-size: 13px; color: var(--muted); }
 .user-ip-detail { padding: 4px 0 8px; }
+.cross-pending.ant-tag { color: #b25c00; background: transparent; border: 1px dashed #e0a15a; font-weight: 500; }
+.dark .cross-pending.ant-tag { color: #f0b877; border-color: #8a6030; }
+.ip-check-conflict { color: #b25c00; font-size: 12px; white-space: nowrap; }
+.dark .ip-check-conflict { color: #f0b877; }
 .user-ip-note { margin-top: 12px; font-size: 12px; line-height: 1.7; color: var(--muted); }
 .node-ranking-row { display: flex; align-items: center; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .node-ranking-row:last-child { border: 0; }

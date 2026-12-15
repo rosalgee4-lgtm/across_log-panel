@@ -44,7 +44,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_lo
 升级不会改动已有的账号、数据库连接和审计日志。两项新功能各有一个需要手动完成的可选步骤：
 
 - **早期版本升级上来的安装**：最早的两个版本（2026-10-01 之前）自带默认账号 `admin` / `admin123` 和写在代码里的登录签名密钥，两者都已公开。现在的版本不再使用那两个密钥，默认密码也无法登录；升级时如果检测到仍是默认密码，安装脚本会要求重新设置账号。那两个版本还有一个无需登录的“测试连接”接口可能泄露过 ClickHouse 密码，当时对外可访问的安装建议同时更换数据库密码。
-- **IPv6 归属识别**：IPv6 归属地库不随安装下发，需要时按下文「用户 IP 归属」放入 `data` 目录。
+- **IPv6 归属识别与省份交叉比对**：这两个库体积较大，不随安装下发，需要时运行 `access-log ipdb` 下载，详见下文「用户 IP 归属」。
 - **AI 接入**：MCP 接口默认关闭，需要时按下文「AI 接入 (MCP)」生成令牌并开启。
 
 ---
@@ -54,6 +54,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/rosalgee4-lgtm/across_lo
 access-log            # 打开交互式管理菜单
 access-log account    # 修改/重设管理员用户名和密码（root 权限）
 access-log address    # 显示局域网和公网访问地址
+access-log ipdb       # 下载/更新可选的 IP 库（IPv6 归属地、省份交叉比对）
 access-log status     # 查看当前运行状态
 access-log restart    # 重启面板服务
 access-log logs       # 实时跟踪运行日志
@@ -224,6 +225,7 @@ APP_TIMEZONE=Asia/Shanghai
 | `ip2region_v6.xdb` | 可选，IPv6 归属地库 |
 | `ip2region_v4.xdb` | 可选，用来替换内置的 IPv4 归属地库 |
 | `ip2asn-combined.tsv.gz` | 可选，用来替换内置的所属网络（ASN）数据 |
+| `dbip-city-lite.mmdb` / `GeoLite2-City.mmdb` | 可选，用于省份交叉比对的第二个归属地库 |
 
 `data` 目录及其中的配置和审计日志只有运行面板的用户可读。
 
@@ -252,6 +254,34 @@ access-log restart
 ```
 
 - **更新库**：把新版 `ip2region_v4.xdb` / `ip2region_v6.xdb` 放进 `data` 目录即可，目录里的文件优先于内置的那份。
+
+### 省份交叉比对（可选的第二个库）
+
+只靠一个库无法知道某个 IP 的省份可不可信。加载第二个独立的归属地库后，面板会逐个 IP 比对两库给出的省份：
+
+- **两库一致**：IP 明细里标绿色对勾，可信度高。
+- **两库不一致**：标出“另一库：某省”，该 IP 的归属存疑。
+- **第二库无结论**：标灰色问号。DB-IP 对定位不了的国内 IP 一律回答北京，所以“第二库说北京、主库说别的省”按无结论处理，不算冲突。
+- **用户层面**：只统计两库一致的 IP 时仍然跨两个及以上省份的用户，标为「跨省」；仅按主库判断跨省、未获确认的，标为「跨省 · 待确认」。筛选项里可以只看两库确认的跨省用户。页面顶部给出两库省份一致率。
+
+启用方法（下载两个可选库：IPv6 归属地库和 DB-IP City Lite，共约 100 MB，解压后约 165 MB）：
+
+```bash
+access-log ipdb
+```
+
+重复运行即可更新到当月版本。支持的第二库是任何 MaxMind `.mmdb` 格式的城市库，按以下顺序在 `data` 目录查找：
+
+| 文件 | 说明 |
+| --- | --- |
+| `GeoLite2-City.mmdb` | MaxMind GeoLite2，需要自行注册 MaxMind 账号下载，放进目录即可，优先使用 |
+| `dbip-city-lite.mmdb` | [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite)，免费下载，`access-log ipdb` 下载的就是它 |
+
+需要了解的限制：
+
+- **主库仍是 ip2region**，第二库只用来确认或质疑，不会改变显示的归属地。
+- **DB-IP 的省份精度不如 ip2region**。用 30 个省份已知的运营商 DNS 地址测试，ip2region 全对，DB-IP 对 28 个；两万个随机国内 IPv4 上两库一致率约 81%。所以“不一致”多数时候是 DB-IP 的偏差，“一致”才是有分量的信号。
+- 未加载第二库时一切照旧，跨省只按 ip2region 判断，没有「待确认」这一档。
 
 ### 所属网络（ASN）数据
 
@@ -352,4 +382,4 @@ claude mcp add --transport http access-log https://<面板地址>/mcp --header "
 
 MIT License.
 
-内置的 IP 归属地库来自 [ip2region](https://github.com/lionsoul2014/ip2region)，按 Apache-2.0 / MIT 双许可分发；所属网络（ASN）数据来自 [iptoasn.com](https://iptoasn.com/)，属于公有领域。
+内置的 IP 归属地库来自 [ip2region](https://github.com/lionsoul2014/ip2region)，按 Apache-2.0 / MIT 双许可分发；所属网络（ASN）数据来自 [iptoasn.com](https://iptoasn.com/)，属于公有领域。可选的省份交叉比对库 DB-IP City Lite 不随本仓库分发，由 `access-log ipdb` 从 db-ip.com 下载，按 CC BY 4.0 许可使用（[IP Geolocation by DB-IP](https://db-ip.com)）。

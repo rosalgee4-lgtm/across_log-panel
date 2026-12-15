@@ -132,6 +132,11 @@ type Status struct {
 	V6Source  string `json:"v6_source"`
 	ASN       bool   `json:"asn"`
 	ASNSource string `json:"asn_source"`
+	// The optional second location database used to cross-check provinces.
+	Alt       bool   `json:"alt"`
+	AltName   string `json:"alt_name"`   // e.g. "DBIP-City-Lite", "GeoLite2-City"
+	AltSource string `json:"alt_source"` // file it was loaded from
+	AltBuilt  string `json:"alt_built"`  // build date of that file, YYYY-MM-DD
 }
 
 // Resolver looks up locations and is safe for concurrent use. The searchers work on
@@ -141,6 +146,7 @@ type Resolver struct {
 	mu     sync.Mutex
 	v4, v6 *xdb.Searcher
 	asn    *asnTable
+	alt    altSource
 	status Status
 }
 
@@ -177,6 +183,12 @@ func Load(dataDir string) *Resolver {
 		r.asn, r.status.ASN, r.status.ASNSource = t, true, source
 	} else {
 		log.Printf("[警告] IP 所属网络（ASN）数据加载失败: %v", err)
+	}
+
+	if db, source := openSecondary(dataDir); db != nil {
+		r.alt = db
+		r.status.Alt, r.status.AltName, r.status.AltSource = true, db.name, source
+		r.status.AltBuilt = db.built.UTC().Format("2006-01-02")
 	}
 	return r
 }
