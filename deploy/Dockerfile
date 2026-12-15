@@ -13,7 +13,9 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Build Backend
-FROM golang:1.24-alpine AS backend-builder
+# Must be at least the Go version in backend/go.mod: the image pins the toolchain
+# (GOTOOLCHAIN=local), so an older Go refuses to build instead of upgrading itself.
+FROM golang:1.26-alpine AS backend-builder
 WORKDIR /app/backend
 
 RUN apk add --no-cache git ca-certificates tzdata
