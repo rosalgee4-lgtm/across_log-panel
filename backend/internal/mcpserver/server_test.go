@@ -40,7 +40,7 @@ func TestEndpointAccessAndTools(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Any(mcpserver.EndpointPath, middleware.MCPAuthMiddleware(),
-		gin.WrapH(mcpserver.NewHandler(service.NewStatsService(), service.NewLogService())))
+		gin.WrapH(mcpserver.NewHandler(service.NewStatsService(), service.NewLogService(), service.NewUserIPService())))
 	ts := httptest.NewServer(router)
 	defer ts.Close()
 	endpoint := ts.URL + mcpserver.EndpointPath
@@ -129,9 +129,10 @@ func TestEndpointAccessAndTools(t *testing.T) {
 	}
 	// Arguments are validated before any query runs.
 	for name, args := range map[string]map[string]any{
-		"traffic_overview": {"preset": "30d", "interval": "5m"},
-		"domain_lookup":    {"domain": "example.com", "mode": "regex"},
-		"query_logs":       {"start_time": "2026-01-02 00:00:00", "end_time": "2026-01-01 00:00:00"},
+		"traffic_overview":  {"preset": "30d", "interval": "5m"},
+		"domain_lookup":     {"domain": "example.com", "mode": "regex"},
+		"query_logs":        {"start_time": "2026-01-02 00:00:00", "end_time": "2026-01-01 00:00:00"},
+		"user_ip_locations": {"preset": "1h", "sort_by": "province"},
 	} {
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil {

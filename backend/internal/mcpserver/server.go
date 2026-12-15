@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"access-log-analytics/internal/geoip"
 	"access-log-analytics/internal/model"
 	"access-log-analytics/internal/repository"
 	"access-log-analytics/internal/service"
@@ -27,20 +28,23 @@ const (
 	// AuditUser is the username recorded in the audit log for MCP calls.
 	AuditUser = "mcp"
 
-	maxListLimit    = 100
-	maxLogPageSize  = 200
-	maxTrendBuckets = 400
+	maxListLimit       = 100
+	maxLogPageSize     = 200
+	maxTrendBuckets    = 400
+	maxUserIPPageSize  = 50
+	maxUserIPsPerEntry = 100
 )
 
 const instructions = `Access Log Analytics：只读查询 ClickHouse 中的用户访问日志（谁在何时经由哪个节点访问了哪个域名）。
 每条日志的字段：time、network、node_id（服务节点）、user_id（用户 UID）、user_ip（客户端 IP）、host（目标域名）、dest_ip、dest_port。
 时间范围：所有工具都接受 preset（1h/6h/24h/today/yesterday/3d/7d/30d）或 start_time + end_time；都不传时默认最近 24 小时。
 时间一律按 Asia/Shanghai (UTC+8) 解释和返回，每个结果的 time_range 字段说明实际查询的范围。
+客户端 IP 的归属地（省、市、运营商）由面板内置的离线 IP 库识别，见 user_ip_locations。
 所有工具都是只读的，每次调用都会写入面板的审计日志。`
 
 var toolNames = []string{
 	"traffic_overview", "top_hosts", "host_profile", "user_profile", "ip_profile",
-	"domain_lookup", "query_logs", "top_nodes", "node_profile",
+	"domain_lookup", "query_logs", "top_nodes", "node_profile", "user_ip_locations",
 }
 
 // ToolNames lists the tools the endpoint serves, for display in the settings page.
@@ -49,15 +53,16 @@ func ToolNames() []string {
 }
 
 type tools struct {
-	stats *service.StatsService
-	logs  *service.LogService
-	audit *repository.AuditRepository
+	stats   *service.StatsService
+	logs    *service.LogService
+	userIPs *service.UserIPService
+	audit   *repository.AuditRepository
 }
 
 // NewHandler builds the MCP HTTP handler. Authentication is the caller's job
 // (see middleware.MCPAuthMiddleware); this handler trusts every request it gets.
-func NewHandler(stats *service.StatsService, logs *service.LogService) http.Handler {
-	t := &tools{stats: stats, logs: logs, audit: repository.GetAuditRepo()}
+func NewHandler(stats *service.StatsService, logs *service.LogService, userIPs *service.UserIPService) http.Handler {
+	t := &tools{stats: stats, logs: logs, userIPs: userIPs, audit: repository.GetAuditRepo()}
 	srv := mcp.NewServer(
 		&mcp.Implementation{Name: "access-log-analytics", Title: "Access Log Analytics", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: instructions},
@@ -108,6 +113,9 @@ func (t *tools) register(srv *mcp.Server) {
 		"按请求数排序的服务节点列表，含每个节点的 UID 数和客户端 IP 数。", t.topNodes)
 	add(srv, "node_profile", "节点画像",
 		"单个服务节点的总体指标。", t.nodeProfile)
+	add(srv, "user_ip_locations", "用户 IP 归属与跨省",
+		"列出用户用过的客户端 IP 及其归属地（省、市、运营商），并标出跨省用户：IP 落在两个及以上境内省份即为跨省，境外和港澳台 IP 只列出、不计入省份。"+
+			"可只看跨省用户、按省份筛选，或用 user_id 查单个用户的全部 IP。归属地是 IP 的注册位置，手机流量的 IP 可能与用户实际所在省份不符，判断时请结合各省的请求占比。", t.userIPLocations)
 }
 
 // ---------------------------------------------------------------- shared types
@@ -524,4 +532,111 @@ func (t *tools) nodeProfile(ctx context.Context, req *mcp.CallToolRequest, in No
 	}
 	t.record(req, "node_profile", fmt.Sprintf("node_id=%d %s", in.NodeID, in.TimeRange), start)
 	return nil, NodeProfileOut{TimeRange: rng, Overview: ov}, nil
+}
+
+// ---------------------------------------------------------------- user_ip_locations
+
+type UserIPLocationsIn struct {
+	TimeRange
+	CrossOnly  bool   `json:"cross_only,omitempty" jsonschema:"只返回跨省用户"`
+	UserID     *int64 `json:"user_id,omitempty" jsonschema:"只查这个 UID"`
+	Province   string `json:"province,omitempty" jsonschema:"只返回在该省份出现过的用户，例如 广东、北京、新疆"`
+	SortBy     string `json:"sort_by,omitempty" jsonschema:"排序：provinces（默认，省份数多的在前）、ips、requests、last_seen"`
+	Page       int    `json:"page,omitempty" jsonschema:"页码，从 1 开始"`
+	PageSize   int    `json:"page_size,omitempty" jsonschema:"每页用户数，默认 20，最大 50"`
+	IPsPerUser int    `json:"ips_per_user,omitempty" jsonschema:"每个用户最多列出多少个 IP（按请求数从多到少），默认 10，最大 100；ip_count 始终是真实总数"`
+}
+
+type UserProvinceOut struct {
+	Province string `json:"province"`
+	IPs      int    `json:"ips" jsonschema:"该用户在这个省份用过的 IP 数"`
+	Requests int64  `json:"requests"`
+}
+
+type UserIPOut struct {
+	IP        string `json:"ip"`
+	Kind      string `json:"kind" jsonschema:"归属类型：cn 为境内省份，overseas 为境外或港澳台，reserved 为内网或保留地址，unknown 为无法识别"`
+	Province  string `json:"province" jsonschema:"境内省份；其他情况为空"`
+	Location  string `json:"location" jsonschema:"归属地全称，例如 广东省 深圳市"`
+	ISP       string `json:"isp"`
+	Requests  int64  `json:"requests"`
+	FirstSeen string `json:"first_seen"`
+	LastSeen  string `json:"last_seen"`
+}
+
+type UserIPUserOut struct {
+	UserID        int64             `json:"user_id"`
+	CrossProvince bool              `json:"cross_province"`
+	Requests      int64             `json:"requests"`
+	IPCount       int               `json:"ip_count"`
+	Provinces     []UserProvinceOut `json:"provinces" jsonschema:"按请求数从多到少"`
+	IPs           []UserIPOut       `json:"ips"`
+	LastSeen      string            `json:"last_seen"`
+}
+
+type UserIPLocationsOut struct {
+	TimeRange     RangeOut        `json:"time_range"`
+	TotalUsers    int             `json:"total_users" jsonschema:"时间范围内的全部用户数"`
+	CrossUsers    int             `json:"cross_users" jsonschema:"其中的跨省用户数"`
+	MatchedUsers  int             `json:"matched_users" jsonschema:"符合本次筛选条件的用户数"`
+	Page          int             `json:"page"`
+	PageSize      int             `json:"page_size"`
+	Users         []UserIPUserOut `json:"users"`
+	UnlocatedIPv6 int             `json:"unlocated_ipv6" jsonschema:"因未加载 IPv6 归属地库而无法识别的 IPv6 地址数，这些地址不参与跨省判定"`
+	Truncated     bool            `json:"truncated" jsonschema:"为 true 表示用户与 IP 的组合超过统计上限，结果不完整，应缩短时间范围"`
+}
+
+var userIPSortKeys = map[string]string{"": "regions", "provinces": "regions", "ips": "ips", "requests": "requests", "last_seen": "last_seen"}
+
+func (t *tools) userIPLocations(ctx context.Context, req *mcp.CallToolRequest, in UserIPLocationsIn) (*mcp.CallToolResult, UserIPLocationsOut, error) {
+	rng, _, _, err := in.resolve()
+	if err != nil {
+		return nil, UserIPLocationsOut{}, err
+	}
+	sortBy, ok := userIPSortKeys[in.SortBy]
+	if !ok {
+		return nil, UserIPLocationsOut{}, errors.New("sort_by 只能是 provinces、ips、requests、last_seen")
+	}
+	resp, err := t.userIPs.Query(ctx, service.UserIPQuery{
+		StartTime: in.StartTime, EndTime: in.EndTime, Preset: in.Preset,
+		CrossOnly: in.CrossOnly,
+		UserID:    in.UserID,
+		// Accept the full name too: 广东省 and 广东 are the same filter.
+		Region:   geoip.ShortProvince(strings.TrimSpace(in.Province)),
+		SortBy:   sortBy,
+		Page:     clamp(in.Page, 1, 1<<30),
+		PageSize: clamp(in.PageSize, 20, maxUserIPPageSize),
+	}, AuditUser, clientIP(req))
+	if err != nil {
+		return nil, UserIPLocationsOut{}, err
+	}
+	return nil, userIPLocationsOut(rng, resp, clamp(in.IPsPerUser, 10, maxUserIPsPerEntry)), nil
+}
+
+// userIPLocationsOut reshapes the page for AI clients: provinces instead of the
+// internal "region" naming, and a bounded IP list per user.
+func userIPLocationsOut(rng RangeOut, resp *model.UserIPResponse, ipsPerUser int) UserIPLocationsOut {
+	out := UserIPLocationsOut{
+		TimeRange: rng, TotalUsers: resp.TotalUsers, CrossUsers: resp.CrossUsers, MatchedUsers: resp.Total,
+		Page: resp.Page, PageSize: resp.PageSize, UnlocatedIPv6: resp.UnlocatedIPv6, Truncated: resp.Truncated,
+		Users: make([]UserIPUserOut, 0, len(resp.Data)),
+	}
+	for _, u := range resp.Data {
+		user := UserIPUserOut{
+			UserID: u.UserID, CrossProvince: u.CrossProvince, Requests: u.Requests, IPCount: u.IPCount, LastSeen: u.LastSeen,
+			Provinces: make([]UserProvinceOut, 0, len(u.Regions)),
+			IPs:       make([]UserIPOut, 0, min(len(u.IPs), ipsPerUser)),
+		}
+		for _, r := range u.Regions {
+			user.Provinces = append(user.Provinces, UserProvinceOut{Province: r.Region, IPs: r.IPs, Requests: r.Requests})
+		}
+		for _, ip := range u.IPs[:min(len(u.IPs), ipsPerUser)] {
+			user.IPs = append(user.IPs, UserIPOut{
+				IP: ip.IP, Kind: ip.Kind, Province: ip.Region, Location: ip.Location, ISP: ip.ISP,
+				Requests: ip.Requests, FirstSeen: ip.FirstSeen, LastSeen: ip.LastSeen,
+			})
+		}
+		out.Users = append(out.Users, user)
+	}
+	return out
 }

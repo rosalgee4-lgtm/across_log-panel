@@ -196,7 +196,7 @@ func main() {
 	}
 
 	// MCP endpoint for AI clients: read-only tools behind a dedicated access token
-	r.Any(mcpserver.EndpointPath, middleware.MCPAuthMiddleware(), gin.WrapH(mcpserver.NewHandler(statsSvc, logSvc)))
+	r.Any(mcpserver.EndpointPath, middleware.MCPAuthMiddleware(), gin.WrapH(mcpserver.NewHandler(statsSvc, logSvc, userIPSvc)))
 
 	// 6. Static files: Prioritize external directory if present, else fallback to embedded FS
 	externalDist := findDistDir()
